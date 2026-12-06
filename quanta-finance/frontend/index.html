@@ -3,21 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>QUANTA 宽塔财经 · 全球实时行情终端</title>
+  <title>QUANTA 宽塔财经 · 全球实时行情与投研资讯终端</title>
   <style>
     :root {
       --bg: #0A0B0E;
       --panel: #111318;
       --panel-2: #171A21;
+      --panel-3: #1E222B;
       --border: #232732;
       --text: #F2F4F8;
       --text-2: #9AA3B2;
       --text-3: #636C7E;
       --accent: #3B82F6;
+      --accent-bg: rgba(59, 130, 246, 0.14);
       --up: #F24957;
       --down: #16C784;
       --up-bg: rgba(242, 73, 87, 0.14);
       --down-bg: rgba(22, 199, 132, 0.14);
+      --amber: #F59E0B;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple: #A855F7;
+      --purple-bg: rgba(168, 85, 247, 0.14);
+      --cyan: #06B6D4;
+      --cyan-bg: rgba(6, 182, 212, 0.14);
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
@@ -25,6 +33,7 @@
       --bg: #F6F7F9;
       --panel: #FFFFFF;
       --panel-2: #F0F2F5;
+      --panel-3: #E8ECF2;
       --border: #E2E6ED;
       --text: #0F1419;
       --text-2: #536471;
@@ -45,6 +54,7 @@
       overflow-x: hidden;
       font-size: 14px;
     }
+    a { color: inherit; text-decoration: none; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .up { color: var(--up); }
     .down { color: var(--down); }
@@ -67,7 +77,7 @@
       background: linear-gradient(135deg, #3B82F6, #60A5FA);
       display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800;
     }
-    .search-wrap { position: relative; flex: 1; max-width: 420px; }
+    .search-wrap { position: relative; flex: 1; max-width: 460px; }
     .search-input {
       width: 100%; height: 36px; border-radius: 8px;
       background: var(--panel-2); border: 1px solid var(--border);
@@ -83,7 +93,7 @@
       display: none; position: absolute; left: 0; right: 0; top: 42px;
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
-      max-height: 360px; overflow-y: auto; z-index: 60;
+      max-height: 380px; overflow-y: auto; z-index: 60;
     }
     .search-dropdown.open { display: block; }
     .search-item {
@@ -92,6 +102,7 @@
     }
     .search-item:last-child { border-bottom: none; }
     .search-item:hover { background: var(--panel-2); }
+    .search-item.kw-item { background: var(--accent-bg); }
 
     .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .btn {
@@ -99,10 +110,13 @@
       background: var(--panel-2); border: 1px solid var(--border);
       color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap;
       display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color .15s, color .15s, opacity .15s;
     }
     .btn:hover { color: var(--text); border-color: var(--text-3); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
     .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn-primary:hover { opacity: .9; color: #fff; }
+    .btn-primary:hover { opacity: .9; color: #fff; border-color: var(--accent); }
+    .btn-sm { height: 26px; padding: 0 9px; font-size: 11px; }
 
     /* 主工作台布局 */
     .workspace {
@@ -138,7 +152,7 @@
     .s-pct { text-align: right; font-size: 11px; margin-top: 2px; }
 
     /* 右侧主舞台 */
-    .main-stage { padding: 20px 24px 40px; max-width: 1160px; width: 100%; margin: 0 auto; }
+    .main-stage { padding: 20px 24px 48px; max-width: 1180px; width: 100%; margin: 0 auto; }
     .hero {
       display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
       gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
@@ -171,7 +185,7 @@
     }
     .seg-btn.active { background: var(--panel-2); color: var(--text); font-weight: 600; }
     .chart-box {
-      position: relative; width: 100%; height: 340px;
+      position: relative; width: 100%; height: 320px;
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
       overflow: hidden; touch-action: none;
     }
@@ -186,21 +200,24 @@
     .tt-row { display: flex; justify-content: space-between; gap: 14px; margin-top: 3px; }
     .tt-label { color: var(--text-3); }
 
-    /* 底部 4 标签分析区 */
+    /* 底部多标签分析区 */
     .detail-tabs {
-      display: flex; gap: 20px; border-bottom: 1px solid var(--border); margin-top: 22px; overflow-x: auto;
+      display: flex; gap: 22px; border-bottom: 1px solid var(--border); margin-top: 22px; overflow-x: auto;
     }
     .detail-tab {
       padding: 10px 2px; font-size: 14px; color: var(--text-2); cursor: pointer;
       border-bottom: 2px solid transparent; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 6px;
     }
     .detail-tab.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+    .tab-dot {
+      font-size: 10px; padding: 1px 6px; border-radius: 99px;
+      background: var(--accent-bg); color: var(--accent); font-weight: 600;
+    }
     .tab-panel { display: none; padding-top: 16px; }
     .tab-panel.active { display: block; }
 
-    .metrics-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
-    }
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     .metric-card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
     }
@@ -209,15 +226,124 @@
 
     .book-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .panel-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; }
+    .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .book-row {
-      display: grid; grid-template-columns: 44px 1fr 70px; align-items: center;
+      display: grid; grid-template-columns: 52px 1fr 80px; align-items: center; gap: 12px;
       padding: 5px 0; font-size: 12px; position: relative;
+    }
+    .trade-row {
+      display: grid; grid-template-columns: 78px 1fr 84px; align-items: center; gap: 12px;
+      padding: 5px 0; font-size: 12px; white-space: nowrap;
     }
     .peer-table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 10px; overflow: hidden; }
     .peer-table th, .peer-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
     .peer-table th { color: var(--text-3); font-weight: 500; }
     .peer-table tr:hover td { background: var(--panel-2); cursor: pointer; }
+
+    /* ==================== 资讯舆情与7×24快讯 ==================== */
+    .intel-toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px;
+      margin-bottom: 14px;
+    }
+    .intel-query-box {
+      display: flex; flex: 1; min-width: 260px; gap: 8px; align-items: center;
+    }
+    .intel-input {
+      flex: 1; height: 34px; border-radius: 8px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--text); padding: 0 12px; font-size: 13px; outline: none;
+    }
+    .intel-input:focus { border-color: var(--accent); }
+
+    .intel-summary-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    .stat-mini {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px;
+      transition: border-color .15s, background .15s, transform .12s;
+    }
+    .stat-mini.clickable { cursor: pointer; }
+    .stat-mini.clickable:hover { border-color: var(--accent); background: var(--panel-2); }
+    .stat-mini .k {
+      font-size: 11px; color: var(--text-3);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .stat-mini .jump-arrow { display: none; color: var(--accent); font-size: 11px; }
+    .stat-mini.clickable .jump-arrow { display: inline; }
+    .stat-mini .v { font-size: 18px; font-weight: 700; margin-top: 4px; }
+    .stat-mini .s { font-size: 11px; color: var(--text-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .intel-filters {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 14px;
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill {
+      padding: 5px 11px; border-radius: 99px; font-size: 12px;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: all .15s;
+    }
+    .pill:hover { border-color: var(--text-3); color: var(--text); }
+    .pill.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+    .intel-list { display: flex; flex-direction: column; gap: 10px; }
+    .intel-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      transition: border-color .15s;
+    }
+    .intel-card:hover { border-color: #353C4D; }
+    .intel-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px; font-size: 12px;
+    }
+    .intel-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .src-tag {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 5px;
+    }
+    .src-news { background: var(--accent-bg); color: #60A5FA; }
+    .src-announcement { background: var(--amber-bg); color: var(--amber); }
+    .src-report { background: var(--purple-bg); color: #C084FC; }
+    .src-guba { background: var(--cyan-bg); color: #22D3EE; }
+    .src-hot { background: var(--up-bg); color: var(--up); }
+
+    .rating-tag {
+      font-size: 11px; padding: 2px 7px; border-radius: 5px;
+      background: var(--up-bg); color: var(--up); font-weight: 600;
+    }
+    .intel-title {
+      font-size: 15px; font-weight: 600; line-height: 1.45; margin-bottom: 6px;
+      display: block; color: var(--text);
+    }
+    .intel-title:hover { color: #60A5FA; }
+    .intel-body {
+      font-size: 13px; color: var(--text-2); line-height: 1.65; margin-bottom: 10px;
+    }
+    .intel-foot {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 11px; color: var(--text-3);
+    }
+    .intel-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .meta-chip {
+      padding: 2px 7px; border-radius: 5px; background: var(--panel-2); color: var(--text-2);
+    }
+
+    /* 7x24 热门题材标签 */
+    .hot-tags-bar {
+      display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; align-items: center;
+    }
+    .hot-chip {
+      padding: 5px 11px; border-radius: 8px; font-size: 12px; cursor: pointer;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text-2);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .hot-chip:hover { border-color: var(--accent); color: var(--text); }
+    .hot-chip .cnt { font-size: 10px; color: var(--amber); }
+
+    .loading-box {
+      padding: 28px; text-align: center; color: var(--text-3);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    }
 
     /* 移动端底部导航与独立视图 */
     .mobile-nav { display: none; }
@@ -227,10 +353,10 @@
       .workspace { display: block; padding-bottom: 68px; }
       .sidebar { display: none; }
       .main-stage { padding: 14px 14px 24px; }
-      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .metrics-grid, .intel-summary-strip { grid-template-columns: repeat(2, 1fr); }
       .book-grid { grid-template-columns: 1fr; }
       .hero-price { font-size: 30px; }
-      .chart-box { height: 270px; }
+      .chart-box { height: 250px; }
       .hide-sm { display: none; }
 
       body[data-mobile-view="quote"] .main-stage { display: block; }
@@ -265,7 +391,7 @@
 
     <div class="search-wrap">
       <span class="search-icon">⌕</span>
-      <input id="topSearchInput" class="search-input" type="text" placeholder="搜索全球股票代码、名称或拼音 (如 NVDA / 600519)" autocomplete="off" />
+      <input id="topSearchInput" class="search-input" type="text" placeholder="搜索股票代码、公司名称或热门题材 (如 300750 / 人工智能)" autocomplete="off" />
       <div id="topSearchDropdown" class="search-dropdown"></div>
     </div>
 
@@ -279,8 +405,8 @@
     <!-- 桌面端左侧栏 -->
     <aside class="sidebar">
       <div class="cat-tabs" id="sidebarCatTabs">
-        <button class="cat-tab active" data-cat="US">美股</button>
-        <button class="cat-tab" data-cat="CN">沪深</button>
+        <button class="cat-tab active" data-cat="CN">沪深</button>
+        <button class="cat-tab" data-cat="US">美股</button>
         <button class="cat-tab" data-cat="HK">港股</button>
         <button class="cat-tab" data-cat="INDEX">指数</button>
         <button class="cat-tab" data-cat="WATCH">自选</button>
@@ -288,7 +414,7 @@
       <div class="stock-list" id="sidebarStockList"></div>
     </aside>
 
-    <!-- 主行情舞台 -->
+    <!-- 主行情与投研资讯舞台 -->
     <main class="main-stage">
       <section class="hero">
         <div>
@@ -303,9 +429,9 @@
           </div>
           <div id="heroSub" class="hero-sub mono">正在加载实时行情...</div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="watchBtn" class="btn">+ 加入自选</button>
-          <button id="refreshBtn" class="btn">刷新</button>
+          <button id="refreshBtn" class="btn">刷新行情</button>
         </div>
       </section>
 
@@ -331,17 +457,91 @@
         <div class="chart-tooltip mono" id="chartTooltip"></div>
       </div>
 
+      <!-- 投资者核心分析标签页 -->
       <div class="detail-tabs" id="detailTabs">
-        <div class="detail-tab active" data-tab="overview">行情概览</div>
+        <div class="detail-tab active" data-tab="intel">资讯舆情 <span id="intelTabCount" class="tab-dot mono">0</span></div>
+        <div class="detail-tab" data-tab="hotspots">7×24快讯</div>
+        <div class="detail-tab" data-tab="overview">行情概览</div>
         <div class="detail-tab" data-tab="book">五档盘口</div>
         <div class="detail-tab" data-tab="finance">财务估值</div>
         <div class="detail-tab" data-tab="peers">同行对比</div>
       </div>
 
-      <div id="tab-overview" class="tab-panel active">
+      <!-- 1. 资讯舆情（公告 · 研报 · 新闻 · 股吧热议） -->
+      <div id="tab-intel" class="tab-panel active">
+        <div class="intel-toolbar">
+          <div class="intel-query-box">
+            <input id="intelQueryInput" class="intel-input" type="text" placeholder="输入A股代码、公司简称或题材关键词（如 300750 / 600519 / 固态电池 / 人工智能）" />
+            <button id="intelSearchBtn" class="btn btn-primary">检索资讯</button>
+            <button id="intelRefreshBtn" class="btn" title="获取最新公告、研报与资讯">刷新最新</button>
+          </div>
+        </div>
+
+        <!-- 面向投资者的核心舆情与研报概览（有对应数据时支持点击跳转） -->
+        <div class="intel-summary-strip">
+          <div class="stat-mini" id="cardTarget">
+            <div class="k"><span>当前关注标的 / 题材</span><span class="jump-arrow">↗</span></div>
+            <div class="v" id="stTarget">--</div>
+            <div class="s mono" id="stTargetSub">--</div>
+          </div>
+          <div class="stat-mini" id="cardRating">
+            <div class="k"><span id="stRatingLabel">机构研报共识</span><span class="jump-arrow">↗</span></div>
+            <div class="v up" id="stRating">--</div>
+            <div class="s" id="stRatingSub">暂无近期券商评级</div>
+          </div>
+          <div class="stat-mini" id="cardAnnNews">
+            <div class="k"><span>公告与资讯动态</span><span class="jump-arrow">↗</span></div>
+            <div class="v mono" id="stAnnNews">--</div>
+            <div class="s" id="stLatestTime">实时追踪中</div>
+          </div>
+          <div class="stat-mini" id="cardHeat">
+            <div class="k"><span>社区讨论热度</span><span class="jump-arrow">↗</span></div>
+            <div class="v mono" id="stHeatLevel">--</div>
+            <div class="s mono" id="stHeatSub">本股股吧热议</div>
+          </div>
+        </div>
+
+        <div class="intel-filters">
+          <div class="pill-row" id="intelSourcePills">
+            <button class="pill active" data-src="all">全部 <span class="mono" id="cnt-all">0</span></button>
+            <button class="pill" data-src="announcement">公司公告 <span class="mono" id="cnt-announcement">0</span></button>
+            <button class="pill" data-src="report">机构研报 <span class="mono" id="cnt-report">0</span></button>
+            <button class="pill" data-src="news">财经新闻 <span class="mono" id="cnt-news">0</span></button>
+            <button class="pill" data-src="guba">股吧热议 <span class="mono" id="cnt-guba">0</span></button>
+          </div>
+          <div class="seg-group" id="intelSortGroup">
+            <button class="seg-btn active" data-sort="relevance">综合相关</button>
+            <button class="seg-btn" data-sort="heat">热度最高</button>
+            <button class="seg-btn" data-sort="time">最新发布</button>
+          </div>
+        </div>
+
+        <div id="intelList" class="intel-list">
+          <div class="loading-box">正在加载最新公告、机构研报与财经资讯...</div>
+        </div>
+      </div>
+
+      <!-- 2. 7×24 财经快讯与市场热点 -->
+      <div id="tab-hotspots" class="tab-panel">
+        <div class="intel-toolbar">
+          <div class="intel-query-box">
+            <input id="hotspotInput" class="intel-input" type="text" placeholder="输入关键词筛选实时快讯或检索热门题材（留空显示最新7×24快讯）" />
+            <button id="hotspotSearchBtn" class="btn btn-primary">查看快讯</button>
+          </div>
+          <div id="hotspotMeta" class="mono" style="font-size:12px; color:var(--text-3);">--</div>
+        </div>
+        <div class="hot-tags-bar" id="hotTagsBar"></div>
+        <div id="hotspotList" class="intel-list">
+          <div class="loading-box">正在加载 7×24 小时实时财经快讯...</div>
+        </div>
+      </div>
+
+      <!-- 3. 行情概览 -->
+      <div id="tab-overview" class="tab-panel">
         <div class="metrics-grid" id="overviewGrid"></div>
       </div>
 
+      <!-- 4. 五档盘口 -->
       <div id="tab-book" class="tab-panel">
         <div class="book-grid">
           <div class="panel-card">
@@ -355,10 +555,12 @@
         </div>
       </div>
 
+      <!-- 5. 财务估值 -->
       <div id="tab-finance" class="tab-panel">
         <div class="metrics-grid" id="financeGrid"></div>
       </div>
 
+      <!-- 6. 同行对比 -->
       <div id="tab-peers" class="tab-panel">
         <table class="peer-table">
           <thead>
@@ -372,8 +574,8 @@
     <!-- 移动端独立页面：市场 -->
     <section id="mobileMarketPage" class="mobile-page">
       <div class="cat-tabs" id="mobileCatTabs" style="padding:0 0 12px; border:none;">
-        <button class="cat-tab active" data-cat="US">美股</button>
-        <button class="cat-tab" data-cat="CN">沪深</button>
+        <button class="cat-tab active" data-cat="CN">沪深</button>
+        <button class="cat-tab" data-cat="US">美股</button>
         <button class="cat-tab" data-cat="HK">港股</button>
         <button class="cat-tab" data-cat="INDEX">指数</button>
       </div>
@@ -388,7 +590,7 @@
 
     <!-- 移动端独立页面：搜索 -->
     <section id="mobileSearchPage" class="mobile-page">
-      <input id="mobileSearchInput" class="search-input" style="padding-left:14px; margin-bottom:12px;" placeholder="输入任意股票代码或名称，如 TSLA / 600519 / 00700" />
+      <input id="mobileSearchInput" class="search-input" style="padding-left:14px; margin-bottom:12px;" placeholder="输入股票代码、名称或热门题材，如 300750 / 人工智能" />
       <div id="mobileSearchResults" class="panel-card" style="padding:0; overflow:hidden;"></div>
     </section>
   </div>
@@ -401,24 +603,46 @@
   </nav>
 
   <script>
-    // 自动适配同源部署或前后端分离部署（如需指定独立后端域名，可修改此处）
     const API_BASE = window.QUANTA_API_BASE || "";
 
     const state = {
-      symbol: "NVDA",
+      symbol: "SZ300750",
       period: "1D",
       chartType: "line",
       showMA: true,
-      category: "US",
+      category: "CN",
       quote: null,
-      watchlist: JSON.parse(localStorage.getItem("quanta_watchlist") || '["NVDA","AAPL","SH600519","HK00700"]'),
-      hoverIdx: -1
+      watchlist: JSON.parse(localStorage.getItem("quanta_watchlist") || '["SZ300750","SH688981","SZ002594","SH600519"]'),
+      hoverIdx: -1,
+      intelQuery: "300750",
+      intelSource: "all",
+      intelSort: "relevance",
+      intelAllItems: [],
+      hotspotsLoaded: false,
     };
 
     const $ = (id) => document.getElementById(id);
 
+    function escHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     async function apiGet(path) {
       const res = await fetch(`${API_BASE}${path}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function apiPost(path, body = {}) {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     }
@@ -439,7 +663,15 @@
       return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${coords}"/></svg>`;
     }
 
-    async function loadQuote(symbol = state.symbol, period = state.period) {
+    function activateDetailTab(tabName) {
+      document.querySelectorAll(".detail-tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tabName));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tabName}`));
+      if (tabName === "hotspots" && !state.hotspotsLoaded) loadHotspots("");
+    }
+
+    // ==================== 行情模块 ====================
+
+    async function loadQuote(symbol = state.symbol, period = state.period, syncIntel = true) {
       state.symbol = symbol;
       state.period = period;
       try {
@@ -448,8 +680,16 @@
         renderQuote(data);
         drawChart();
         highlightActiveRow();
+
+        if (syncIntel) {
+          const isAShare = /^(SH|SZ|BJ)\d{6}$/i.test(data.symbol);
+          const qVal = isAShare ? data.symbol.slice(2) : (data.name || data.symbol);
+          state.intelQuery = qVal;
+          $("intelQueryInput").value = qVal;
+          loadIntel(qVal, false);
+        }
       } catch (err) {
-        $("heroSub").textContent = "行情请求失败，请检查后端服务是否启动";
+        $("heroSub").textContent = "行情暂未加载，请稍后刷新重试";
       }
     }
 
@@ -473,7 +713,6 @@
       const inWatch = state.watchlist.includes(q.symbol);
       $("watchBtn").textContent = inWatch ? "★ 已自选" : "+ 加入自选";
 
-      // 行情概览
       const overview = [
         ["今开", q.open.toFixed(2)],
         ["昨收", q.prev_close.toFixed(2)],
@@ -488,7 +727,6 @@
         <div class="metric-card"><div class="m-label">${k}</div><div class="m-val mono">${v}</div></div>
       `).join("");
 
-      // 财务估值
       const fin = [
         ["总市值", q.market_cap],
         ["市盈率 (TTM)", q.pe_ttm],
@@ -503,7 +741,6 @@
         <div class="metric-card"><div class="m-label">${k}</div><div class="m-val mono">${v}</div></div>
       `).join("");
 
-      // 五档盘口
       const rCls = q.order_book.bid_ratio >= 0 ? "up" : "down";
       $("bookRatio").innerHTML = `<span class="${rCls}">委比 ${q.order_book.bid_ratio}% · 委差 ${q.order_book.diff}</span>`;
       const asksHtml = q.order_book.asks.map(a => `
@@ -520,26 +757,264 @@
         </div>`).join("");
       $("orderBookList").innerHTML = asksHtml + `<div style="border-top:1px dashed var(--border);margin:6px 0;"></div>` + bidsHtml;
 
-      // 逐笔成交
       $("tradesList").innerHTML = q.trades.map(t => `
-        <div class="book-row mono">
+        <div class="trade-row mono">
           <span style="color:var(--text-3)">${t.time}</span>
           <span class="${t.side === 'B' ? 'up' : 'down'}">${t.price.toFixed(2)}</span>
           <span style="text-align:right">${t.volume} <b class="${t.side === 'B' ? 'up' : 'down'}">${t.side}</b></span>
         </div>`).join("");
 
-      // 同行对比
       $("peersBody").innerHTML = q.peers.map(p => {
         const cls = p.change >= 0 ? "up" : "down";
         const sign = p.change >= 0 ? "+" : "";
         return `<tr onclick="selectStock('${p.symbol}')">
-          <td><b>${p.name}</b> <span class="mono" style="color:var(--text-3);font-size:12px">${p.symbol}</span></td>
+          <td><b>${escHtml(p.name)}</b> <span class="mono" style="color:var(--text-3);font-size:12px">${p.symbol}</span></td>
           <td class="mono">${p.price.toFixed(2)}</td>
           <td class="mono ${cls}">${sign}${p.change_pct.toFixed(2)}%</td>
-          <td class="hide-sm" style="color:var(--text-2)">${p.sector}</td>
+          <td class="hide-sm" style="color:var(--text-2)">${escHtml(p.sector)}</td>
         </tr>`;
       }).join("");
     }
+
+    // ==================== 资讯舆情模块（面向真实投资者） ====================
+
+    const SRC_META = {
+      announcement: { label: "公司公告", cls: "src-announcement" },
+      report: { label: "机构研报", cls: "src-report" },
+      news: { label: "财经新闻", cls: "src-news" },
+      guba: { label: "股吧热议", cls: "src-guba" },
+      hot: { label: "7×24快讯", cls: "src-hot" },
+    };
+
+    function renderIntelCards(container, items, emptyText = "暂无相关资讯，点击「刷新最新」获取实时动态。") {
+      if (!items || !items.length) {
+        container.innerHTML = `<div class="loading-box">${emptyText}</div>`;
+        return;
+      }
+      container.innerHTML = items.map(item => {
+        const meta = SRC_META[item.source_type] || SRC_META.news;
+        const ratingHtml = item.rating ? `<span class="rating-tag">${escHtml(item.rating)}</span>` : "";
+        const clicksHtml = item.clicks > 0 ? `<span class="meta-chip mono">阅读 ${fmtVol(item.clicks)}</span>` : "";
+        const commentsHtml = item.comments > 0 ? `<span class="meta-chip mono">评论 ${item.comments}</span>` : "";
+
+        // 研报额外展示预测估值徽章（投资者最关心的指标）
+        const extra = item.extra || {};
+        const epsHtml = extra.predict_eps ? `<span class="meta-chip mono">预测EPS ${escHtml(extra.predict_eps)}</span>` : "";
+        const peHtml = extra.predict_pe ? `<span class="meta-chip mono">预测PE ${escHtml(extra.predict_pe)}</span>` : "";
+
+        const titleEl = item.url
+          ? `<a class="intel-title" href="${escHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escHtml(item.title)}</a>`
+          : `<div class="intel-title">${escHtml(item.title)}</div>`;
+
+        return `<article class="intel-card">
+          <div class="intel-head">
+            <div class="intel-head-left">
+              <span class="src-tag ${meta.cls}">${meta.label}</span>
+              <span style="color:var(--text-2);font-weight:500;">${escHtml(item.source_platform)}</span>
+              ${ratingHtml}
+              ${item.author ? `<span style="color:var(--text-3);">· ${escHtml(item.author)}</span>` : ""}
+            </div>
+            <span class="mono" style="color:var(--text-3);">${escHtml(item.published_at)}</span>
+          </div>
+          ${titleEl}
+          <div class="intel-body">${escHtml(item.clean_text)}</div>
+          <div class="intel-foot">
+            <div class="intel-metrics">
+              ${epsHtml}
+              ${peHtml}
+              ${clicksHtml}
+              ${commentsHtml}
+              <span class="meta-chip mono">热度 ${Number(item.heat_score || 0).toFixed(0)}</span>
+            </div>
+            ${item.url ? `<a class="btn btn-sm" href="${escHtml(item.url)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>` : ""}
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    function jumpToIntelFilter(src, sort = null) {
+      state.intelSource = src;
+      document.querySelectorAll("#intelSourcePills .pill").forEach(p => {
+        p.classList.toggle("active", p.dataset.src === src);
+      });
+      if (sort) {
+        state.intelSort = sort;
+        document.querySelectorAll("#intelSortGroup .seg-btn").forEach(b => {
+          b.classList.toggle("active", b.dataset.sort === sort);
+        });
+      }
+      loadIntel(state.intelQuery, false).then(() => {
+        const anchor = document.querySelector(".intel-filters");
+        if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    function bindSummaryCard(el, handler, tip = "") {
+      if (handler) {
+        el.classList.add("clickable");
+        el.title = tip;
+        el.onclick = handler;
+      } else {
+        el.classList.remove("clickable");
+        el.removeAttribute("title");
+        el.onclick = null;
+      }
+    }
+
+    function updateInvestorSummary(data, query) {
+      const t = data.target || {};
+      const bd = data.breakdown || {};
+      const items = (data.source_filter === "all" || !state.intelAllItems.length) ? (data.items || []) : state.intelAllItems;
+
+      // 1. 当前关注标的 / 题材
+      $("stTarget").textContent = t.stock_name || t.keyword || query;
+      $("stTargetSub").textContent = t.symbol ? `${t.symbol} · A股实时追踪` : `热门题材与行业追踪`;
+      if (t.symbol && t.symbol !== state.symbol) {
+        bindSummaryCard($("cardTarget"), () => {
+          loadQuote(t.symbol, state.period, false);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }, `点击查看 ${t.stock_name || t.symbol} 实时行情走势`);
+      } else if ((bd.all || 0) > 0) {
+        bindSummaryCard($("cardTarget"), () => jumpToIntelFilter("all", "relevance"), "点击查看全部相关资讯");
+      } else {
+        bindSummaryCard($("cardTarget"), null);
+      }
+
+      // 2. 机构研报共识（有研报跳机构研报，无研报但有新闻跳财经新闻）
+      const reports = items.filter(i => i.source_type === "report");
+      const ratingCounts = {};
+      reports.forEach(r => {
+        if (r.rating) ratingCounts[r.rating] = (ratingCounts[r.rating] || 0) + 1;
+      });
+      const sortedRatings = Object.entries(ratingCounts).sort((a, b) => b[1] - a[1]);
+      if (sortedRatings.length > 0) {
+        const [topRating, topCnt] = sortedRatings[0];
+        $("stRatingLabel").textContent = "机构研报共识";
+        $("stRating").textContent = topRating;
+        $("stRatingSub").textContent = `近期 ${bd.report || reports.length} 份研报 · ${topCnt} 家机构「${topRating}」`;
+        bindSummaryCard($("cardRating"), () => jumpToIntelFilter("report"), "点击查看全部机构研报");
+      } else if ((bd.report || 0) > 0) {
+        $("stRatingLabel").textContent = "机构研报共识";
+        $("stRating").textContent = `${bd.report} 份研报`;
+        $("stRatingSub").textContent = "点击查看最新券商研报与评级";
+        bindSummaryCard($("cardRating"), () => jumpToIntelFilter("report"), "点击查看全部机构研报");
+      } else if ((bd.news || 0) > 0) {
+        $("stRatingLabel").textContent = "财经资讯覆盖";
+        $("stRating").textContent = `${bd.news} 篇资讯`;
+        $("stRatingSub").textContent = "点击查看相关财经新闻报道";
+        bindSummaryCard($("cardRating"), () => jumpToIntelFilter("news"), "点击查看相关财经新闻");
+      } else {
+        $("stRatingLabel").textContent = "机构研报共识";
+        $("stRating").textContent = "暂无";
+        $("stRatingSub").textContent = "暂无近期研报或资讯";
+        bindSummaryCard($("cardRating"), null);
+      }
+
+      // 3. 公告与资讯动态（有公告跳公司公告，无公告但有新闻跳最新财经新闻）
+      const annCnt = bd.announcement || 0;
+      const newsCnt = bd.news || 0;
+      $("stAnnNews").textContent = `${annCnt} 公告 · ${newsCnt} 新闻`;
+      const latestItem = [...items].sort((a, b) => (b.published_at || "").localeCompare(a.published_at || ""))[0];
+      $("stLatestTime").textContent = latestItem ? `最新更新 ${(latestItem.published_at || "").slice(5, 16)}` : "持续追踪更新";
+      if (annCnt > 0) {
+        bindSummaryCard($("cardAnnNews"), () => jumpToIntelFilter("announcement", "time"), "点击查看最新公司公告");
+      } else if (newsCnt > 0) {
+        bindSummaryCard($("cardAnnNews"), () => jumpToIntelFilter("news", "time"), "点击查看最新财经新闻");
+      } else {
+        bindSummaryCard($("cardAnnNews"), null);
+      }
+
+      // 4. 社区讨论热度（有股吧热议跳股吧并按热度排序，无股吧则跳全部按热度排序）
+      const gubaItems = items.filter(i => i.source_type === "guba");
+      const totalClicks = gubaItems.reduce((acc, g) => acc + (g.clicks || 0), 0);
+      const avgHeat = items.length
+        ? items.reduce((acc, it) => acc + Number(it.heat_score || 0), 0) / items.length
+        : 0;
+      const heatTag = avgHeat >= 65 ? "高热度" : (avgHeat >= 45 ? "活跃" : "平稳");
+      $("stHeatLevel").textContent = `${heatTag} · ${avgHeat.toFixed(1)}`;
+      $("stHeatSub").textContent = (bd.guba || 0) > 0
+        ? `股吧热议 ${bd.guba} 帖${totalClicks > 0 ? " · 累计阅读 " + fmtVol(totalClicks) : ""}`
+        : `全网实时资讯热度指数`;
+      if ((bd.guba || 0) > 0) {
+        bindSummaryCard($("cardHeat"), () => jumpToIntelFilter("guba", "heat"), "点击查看股吧高热度讨论");
+      } else if ((bd.all || 0) > 0) {
+        bindSummaryCard($("cardHeat"), () => jumpToIntelFilter("all", "heat"), "点击按热度排序查看资讯");
+      } else {
+        bindSummaryCard($("cardHeat"), null);
+      }
+    }
+
+    async function loadIntel(q = state.intelQuery, forceRefresh = false) {
+      const query = (q || "").trim() || "300750";
+      if (query !== state.intelQuery) {
+        state.intelSource = "all";
+        document.querySelectorAll("#intelSourcePills .pill").forEach(p => {
+          p.classList.toggle("active", p.dataset.src === "all");
+        });
+      }
+      state.intelQuery = query;
+      $("intelQueryInput").value = query;
+      const listEl = $("intelList");
+      listEl.innerHTML = `<div class="loading-box">${forceRefresh ? "正在刷新最新公告、研报与市场资讯..." : "正在加载相关资讯..."}</div>`;
+      $("intelSearchBtn").disabled = true;
+      $("intelRefreshBtn").disabled = true;
+
+      try {
+        const url = `/api/intel?q=${encodeURIComponent(query)}&source=${state.intelSource}&sort=${state.intelSort}&refresh=${forceRefresh}&limit=60`;
+        const data = await apiGet(url);
+        if (state.intelSource === "all") state.intelAllItems = data.items || [];
+
+        const bd = data.breakdown || {};
+        $("intelTabCount").textContent = bd.all ?? data.count;
+        ["all", "announcement", "report", "news", "guba"].forEach(k => {
+          const el = $(`cnt-${k}`);
+          if (el) el.textContent = bd[k] ?? 0;
+        });
+
+        updateInvestorSummary(data, query);
+        renderIntelCards(listEl, data.items);
+      } catch (err) {
+        listEl.innerHTML = `<div class="loading-box">资讯暂时无法获取，请检查网络后点击「刷新最新」重试。</div>`;
+      } finally {
+        $("intelSearchBtn").disabled = false;
+        $("intelRefreshBtn").disabled = false;
+      }
+    }
+
+    // ==================== 7×24 实时快讯 ====================
+
+    async function loadHotspots(keyword = "") {
+      const listEl = $("hotspotList");
+      listEl.innerHTML = `<div class="loading-box">正在获取最新 7×24 财经快讯...</div>`;
+      try {
+        const data = await apiGet(`/api/intel/hotspots?q=${encodeURIComponent(keyword.trim())}&limit=28&save=true`);
+        state.hotspotsLoaded = true;
+        $("hotspotMeta").textContent = `实时更新于 ${data.updated_at}`;
+
+        const tags = data.hot_keywords || [];
+        $("hotTagsBar").innerHTML = `<span style="font-size:12px;color:var(--text-3);">热门题材:</span>` +
+          tags.map(t => `<button class="hot-chip" onclick="searchHotKeyword('${escHtml(t.keyword)}')"># ${escHtml(t.keyword)} <span class="cnt mono">${t.count}</span></button>`).join("");
+
+        renderIntelCards(listEl, data.items, "暂无匹配的实时快讯。");
+      } catch (err) {
+        listEl.innerHTML = `<div class="loading-box">快讯加载失败，请稍后重试。</div>`;
+      }
+    }
+
+    window.searchHotKeyword = function(kw) {
+      $("hotspotInput").value = kw;
+      loadHotspots(kw);
+    };
+
+    window.searchIntelKeyword = function(kw) {
+      $("topSearchDropdown").classList.remove("open");
+      $("topSearchInput").value = "";
+      switchMobileView("quote");
+      activateDetailTab("intel");
+      loadIntel(kw, true);
+    };
+
+    // ==================== 侧边栏与搜索 ====================
 
     function renderStockRows(container, items) {
       if (!items.length) {
@@ -552,7 +1027,7 @@
         const sign = isUp ? "+" : "";
         const active = s.symbol === state.symbol ? "active" : "";
         return `<div class="stock-row ${active}" data-sym="${s.symbol}" onclick="selectStock('${s.symbol}')">
-          <div><div class="s-name">${s.name}</div><div class="s-sym mono">${s.symbol}</div></div>
+          <div><div class="s-name">${escHtml(s.name)}</div><div class="s-sym mono">${s.symbol}</div></div>
           <div>${sparkSvg(s.sparkline, isUp)}</div>
           <div>
             <div class="s-price mono">${s.price.toFixed(2)}</div>
@@ -593,19 +1068,20 @@
       $("topSearchDropdown").classList.remove("open");
       $("topSearchInput").value = "";
       switchMobileView("quote");
-      loadQuote(sym, state.period);
+      loadQuote(sym, state.period, true);
     };
 
     window.switchMobileView = function(view) {
       document.body.setAttribute("data-mobile-view", view);
       document.querySelectorAll(".m-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-      if (view === "market") loadMarketList(state.category === "WATCH" ? "US" : state.category, $("mobileMarketList"));
+      if (view === "market") loadMarketList(state.category === "WATCH" ? "CN" : state.category, $("mobileMarketList"));
       if (view === "watchlist") loadMarketList("WATCH", $("mobileWatchlistBox"));
       if (view === "search") runMobileSearch($("mobileSearchInput").value);
       if (view === "quote") setTimeout(drawChart, 40);
     };
 
-    // Canvas 交互式图表（支持折线/K线、MA5/10/20、鼠标悬停与触控吸附）
+    // ==================== Canvas 交互式图表 ====================
+
     function calcMA(series, n) {
       return series.map((_, i) => {
         if (i < n - 1) return null;
@@ -647,7 +1123,6 @@
       const xOf = i => pad.left + (i / Math.max(1, data.length - 1)) * cw;
       const yOf = p => pad.top + ((maxP - p) / (maxP - minP)) * ch;
 
-      // 网格与 Y 轴刻度
       ctx.strokeStyle = gridColor; ctx.lineWidth = 1;
       ctx.fillStyle = textColor; ctx.font = "11px ui-monospace, monospace";
       for (let i = 0; i <= 4; i++) {
@@ -658,7 +1133,6 @@
       }
 
       if (state.chartType === "line") {
-        // 面积渐变
         const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + ch);
         grad.addColorStop(0, lineColor + "33");
         grad.addColorStop(1, lineColor + "00");
@@ -669,12 +1143,10 @@
         ctx.closePath();
         ctx.fillStyle = grad; ctx.fill();
 
-        // 主折线
         ctx.beginPath();
         data.forEach((d, i) => i === 0 ? ctx.moveTo(xOf(i), yOf(d.close)) : ctx.lineTo(xOf(i), yOf(d.close)));
         ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.stroke();
       } else {
-        // K线
         const barW = Math.max(2, (cw / data.length) * 0.62);
         data.forEach((d, i) => {
           const x = xOf(i);
@@ -687,7 +1159,6 @@
         });
       }
 
-      // 均线
       if (state.showMA) {
         [[5, "#F59E0B"], [10, "#38BDF8"], [20, "#C084FC"]].forEach(([n, col]) => {
           const ma = calcMA(data, n);
@@ -701,7 +1172,6 @@
         });
       }
 
-      // 悬停十字准星与高亮圆点
       if (state.hoverIdx >= 0 && state.hoverIdx < data.length) {
         const d = data[state.hoverIdx];
         const hx = xOf(state.hoverIdx), hy = yOf(d.close);
@@ -760,39 +1230,93 @@
       drawChart();
     }
 
-    // 搜索逻辑
+    // ==================== 顶部搜索 ====================
+
     let searchTimer = null;
     async function runTopSearch(kw) {
       const dd = $("topSearchDropdown");
-      const res = await apiGet(`/api/search?q=${encodeURIComponent(kw)}`);
-      dd.innerHTML = res.items.map(s => {
+      const trimmed = kw.trim();
+      const res = await apiGet(`/api/search?q=${encodeURIComponent(trimmed)}`);
+      let html = "";
+      if (trimmed) {
+        html += `<div class="search-item kw-item" onclick="searchIntelKeyword('${escHtml(trimmed)}')">
+          <div><b>查看「${escHtml(trimmed)}」相关资讯与舆情</b> <span style="color:var(--text-3);font-size:12px;">公告 · 研报 · 新闻 · 社区</span></div>
+          <div style="color:var(--accent);font-size:12px;font-weight:600;">查看 ↵</div>
+        </div>`;
+      }
+      html += res.items.map(s => {
         const cls = s.change >= 0 ? "up" : "down";
         const sign = s.change >= 0 ? "+" : "";
         return `<div class="search-item" onclick="selectStock('${s.symbol}')">
-          <div><b>${s.name}</b> <span class="mono" style="color:var(--text-3);font-size:12px">${s.symbol} · ${s.exchange}</span></div>
+          <div><b>${escHtml(s.name)}</b> <span class="mono" style="color:var(--text-3);font-size:12px">${s.symbol} · ${s.exchange}</span></div>
           <div class="mono ${cls}">${s.price.toFixed(2)} (${sign}${s.change_pct.toFixed(2)}%)</div>
         </div>`;
       }).join("");
+      dd.innerHTML = html;
       dd.classList.add("open");
     }
 
     async function runMobileSearch(kw) {
-      const res = await apiGet(`/api/search?q=${encodeURIComponent(kw)}`);
-      renderStockRows($("mobileSearchResults"), res.items);
+      const trimmed = kw.trim();
+      const res = await apiGet(`/api/search?q=${encodeURIComponent(trimmed)}`);
+      const box = $("mobileSearchResults");
+      renderStockRows(box, res.items);
+      if (trimmed) {
+        const kwBanner = document.createElement("div");
+        kwBanner.className = "search-item kw-item";
+        kwBanner.innerHTML = `<div><b>查看「${escHtml(trimmed)}」相关资讯与舆情</b></div><div style="color:var(--accent);font-size:12px;">查看 ↵</div>`;
+        kwBanner.onclick = () => searchIntelKeyword(trimmed);
+        box.prepend(kwBanner);
+      }
     }
 
-    // 事件绑定
+    // ==================== 事件绑定 ====================
+
     $("topSearchInput").addEventListener("input", e => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => runTopSearch(e.target.value), 160);
+      searchTimer = setTimeout(() => runTopSearch(e.target.value), 180);
     });
     $("topSearchInput").addEventListener("focus", e => runTopSearch(e.target.value));
+    $("topSearchInput").addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target.value.trim()) {
+        const v = e.target.value.trim();
+        if (/^(?:SH|SZ|BJ)?\d{6}$/i.test(v)) selectStock(v);
+        else searchIntelKeyword(v);
+      }
+    });
     document.addEventListener("click", e => {
       if (!e.target.closest(".search-wrap")) $("topSearchDropdown").classList.remove("open");
     });
     $("mobileSearchInput").addEventListener("input", e => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => runMobileSearch(e.target.value), 160);
+      searchTimer = setTimeout(() => runMobileSearch(e.target.value), 180);
+    });
+
+    $("intelSearchBtn").addEventListener("click", () => loadIntel($("intelQueryInput").value, false));
+    $("intelRefreshBtn").addEventListener("click", () => loadIntel($("intelQueryInput").value, true));
+    $("intelQueryInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") loadIntel(e.target.value, false);
+    });
+
+    $("intelSourcePills").addEventListener("click", e => {
+      const btn = e.target.closest(".pill"); if (!btn) return;
+      document.querySelectorAll("#intelSourcePills .pill").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      state.intelSource = btn.dataset.src;
+      loadIntel(state.intelQuery, false);
+    });
+
+    $("intelSortGroup").addEventListener("click", e => {
+      const btn = e.target.closest(".seg-btn"); if (!btn) return;
+      document.querySelectorAll("#intelSortGroup .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.intelSort = btn.dataset.sort;
+      loadIntel(state.intelQuery, false);
+    });
+
+    $("hotspotSearchBtn").addEventListener("click", () => loadHotspots($("hotspotInput").value));
+    $("hotspotInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") loadHotspots(e.target.value);
     });
 
     $("sidebarCatTabs").addEventListener("click", e => {
@@ -813,7 +1337,7 @@
       const btn = e.target.closest(".seg-btn"); if (!btn) return;
       document.querySelectorAll("#periodGroup .seg-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      loadQuote(state.symbol, btn.dataset.period);
+      loadQuote(state.symbol, btn.dataset.period, false);
     });
     $("chartTypeGroup").addEventListener("click", e => {
       const btn = e.target.closest(".seg-btn"); if (!btn) return;
@@ -830,22 +1354,29 @@
 
     $("detailTabs").addEventListener("click", e => {
       const tab = e.target.closest(".detail-tab"); if (!tab) return;
-      document.querySelectorAll(".detail-tab").forEach(t => t.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-      tab.classList.add("active");
-      $(`tab-${tab.dataset.tab}`).classList.add("active");
+      activateDetailTab(tab.dataset.tab);
     });
 
     $("watchBtn").addEventListener("click", () => {
       const sym = state.symbol;
       const idx = state.watchlist.indexOf(sym);
-      if (idx >= 0) state.watchlist.splice(idx, 1);
-      else state.watchlist.unshift(sym);
+      if (idx >= 0) {
+        state.watchlist.splice(idx, 1);
+      } else {
+        state.watchlist.unshift(sym);
+        // 加入自选的 A 股静默同步至后端定时追踪列表
+        if (/^(SH|SZ|BJ)\d{6}$/i.test(sym)) {
+          apiPost("/api/intel/scheduler/targets", {
+            query_key: sym.slice(2),
+            display_name: state.quote?.name || sym,
+          }).catch(() => {});
+        }
+      }
       localStorage.setItem("quanta_watchlist", JSON.stringify(state.watchlist));
       $("watchBtn").textContent = state.watchlist.includes(sym) ? "★ 已自选" : "+ 加入自选";
       if (state.category === "WATCH") loadMarketList("WATCH", $("sidebarStockList"));
     });
-    $("refreshBtn").addEventListener("click", () => loadQuote(state.symbol, state.period));
+    $("refreshBtn").addEventListener("click", () => loadQuote(state.symbol, state.period, false));
 
     $("colorToggleBtn").addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-color-scheme");
@@ -876,8 +1407,8 @@
     new ResizeObserver(() => drawChart()).observe($("chartBox"));
 
     // 初始化加载
-    loadMarketList("US", $("sidebarStockList"));
-    loadQuote("NVDA", "1D");
+    loadMarketList("CN", $("sidebarStockList"));
+    loadQuote("SZ300750", "1D", true);
   </script>
 </body>
 </html>

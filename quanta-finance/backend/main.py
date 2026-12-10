@@ -1,7 +1,5 @@
 import asyncio
-import hashlib
 import os
-import random
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,14 +8,16 @@ from typing import Any, Dict, List, Optional
 import httpx
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 try:
-    from backend import intel_fetcher, intel_store
+    from backend import fusion_engine, intel_fetcher, intel_store, market_data
 except ImportError:
+    import fusion_engine
     import intel_fetcher
     import intel_store
+    import market_data
 
 
 # ==================== SCHEDULER STATE ====================
@@ -109,7 +109,6 @@ async def run_scheduled_cycle(trigger_type: str = "scheduled") -> Dict[str, Any]
 async def _scheduler_loop() -> None:
     SCHEDULER_STATE["running"] = True
     try:
-        # Initial gentle warm-up if DB is empty
         await asyncio.sleep(2.0)
         stats = intel_store.get_storage_stats()
         if SCHEDULER_STATE["enabled"] and stats["total_items"] == 0:
@@ -119,7 +118,6 @@ async def _scheduler_loop() -> None:
             interval_sec = max(60, int(SCHEDULER_STATE["interval_minutes"]) * 60)
             next_dt = datetime.now() + timedelta(seconds=interval_sec)
             SCHEDULER_STATE["next_run_at"] = next_dt.strftime("%Y-%m-%d %H:%M:%S")
-            # Sleep in small chunks so config changes take effect quickly
             waited = 0
             while waited < interval_sec:
                 await asyncio.sleep(min(5, interval_sec - waited))
@@ -152,7 +150,7 @@ async def lifespan(_app: FastAPI):
                 pass
 
 
-app = FastAPI(title="QUANTA Finance & Off-Market Intelligence API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="QUANTA Finance, Quant & Off-Market Intelligence API", version="3.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -163,14 +161,14 @@ app.add_middleware(
 )
 
 
-# ==================== MARKET QUOTE DATA ====================
+# ==================== MARKET CATALOG ====================
 
 STOCK_DB: List[Dict] = [
     # 沪深 A股 CN
-    {"symbol": "SZ300750", "name": "宁德时代", "en": "CATL", "py": "ndsd", "market": "CN", "exchange": "SZSE", "currency": "CNY", "sector": "动力电池", "base": 265.40, "cap": "1.17万亿", "pe": 23.4, "pb": 5.1, "eps": 11.34, "div": "1.89%"},
+    {"symbol": "SZ300750", "name": "宁德时代", "en": "CATL", "py": "ndsd", "market": "CN", "exchange": "SZSE", "currency": "CNY", "sector": "动力电池", "base": 202.12, "cap": "8900亿", "pe": 10.9, "pb": 3.5, "eps": 11.34, "div": "1.89%"},
     {"symbol": "SH688981", "name": "中芯国际", "en": "SMIC", "py": "zxgj", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "半导体", "base": 89.45, "cap": "7132亿", "pe": 148.2, "pb": 4.8, "eps": 0.60, "div": "0.00%"},
     {"symbol": "SZ002594", "name": "比亚迪", "en": "BYD Co", "py": "byd", "market": "CN", "exchange": "SZSE", "currency": "CNY", "sector": "新能源汽车", "base": 284.60, "cap": "8280亿", "pe": 24.1, "pb": 5.3, "eps": 11.81, "div": "1.08%"},
-    {"symbol": "SH600519", "name": "贵州茅台", "en": "Kweichow Moutai", "py": "gzmt", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "白酒消费", "base": 1528.00, "cap": "1.92万亿", "pe": 22.8, "pb": 8.4, "eps": 67.02, "div": "3.26%"},
+    {"symbol": "SH600519", "name": "贵州茅台", "en": "Kweichow Moutai", "py": "gzmt", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "白酒消费", "base": 1525.52, "cap": "1.92万亿", "pe": 22.8, "pb": 8.4, "eps": 67.02, "div": "3.26%"},
     {"symbol": "SH601318", "name": "中国平安", "en": "Ping An", "py": "zgpa", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "保险金融", "base": 53.85, "cap": "9806亿", "pe": 8.6, "pb": 1.0, "eps": 6.26, "div": "4.51%"},
     {"symbol": "SH600036", "name": "招商银行", "en": "CMB", "py": "zsyh", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "商业银行", "base": 37.92, "cap": "9563亿", "pe": 6.4, "pb": 0.9, "eps": 5.93, "div": "5.20%"},
     {"symbol": "SZ000858", "name": "五粮液", "en": "Wuliangye", "py": "wly", "market": "CN", "exchange": "SZSE", "currency": "CNY", "sector": "白酒消费", "base": 146.20, "cap": "5674亿", "pe": 17.5, "pb": 4.2, "eps": 8.35, "div": "3.19%"},
@@ -180,7 +178,7 @@ STOCK_DB: List[Dict] = [
     {"symbol": "SH688256", "name": "寒武纪", "en": "Cambricon", "py": "hwj", "market": "CN", "exchange": "SSE", "currency": "CNY", "sector": "AI芯片", "base": 528.00, "cap": "2204亿", "pe": 0.0, "pb": 39.2, "eps": -1.85, "div": "0.00%"},
     {"symbol": "SZ000001", "name": "平安银行", "en": "Ping An Bank", "py": "payh", "market": "CN", "exchange": "SZSE", "currency": "CNY", "sector": "商业银行", "base": 11.68, "cap": "2267亿", "pe": 4.9, "pb": 0.5, "eps": 2.38, "div": "6.15%"},
     # 美股 US
-    {"symbol": "NVDA", "name": "英伟达", "en": "NVIDIA Corp", "py": "ywd", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "半导体", "base": 138.60, "cap": "3.40万亿", "pe": 54.2, "pb": 48.6, "eps": 2.56, "div": "0.03%"},
+    {"symbol": "NVDA", "name": "英伟达", "en": "NVIDIA Corp", "py": "ywd", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "半导体", "base": 132.82, "cap": "3.26万亿", "pe": 54.2, "pb": 48.6, "eps": 2.56, "div": "0.03%"},
     {"symbol": "AAPL", "name": "苹果", "en": "Apple Inc", "py": "pg", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "消费电子", "base": 237.33, "cap": "3.58万亿", "pe": 38.4, "pb": 52.1, "eps": 6.18, "div": "0.42%"},
     {"symbol": "MSFT", "name": "微软", "en": "Microsoft Corp", "py": "wr", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "云计算", "base": 423.46, "cap": "3.15万亿", "pe": 35.1, "pb": 11.4, "eps": 12.06, "div": "0.71%"},
     {"symbol": "TSLA", "name": "特斯拉", "en": "Tesla Inc", "py": "tsl", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "新能源汽车", "base": 345.16, "cap": "1.11万亿", "pe": 94.8, "pb": 15.2, "eps": 3.64, "div": "0.00%"},
@@ -193,25 +191,22 @@ STOCK_DB: List[Dict] = [
     {"symbol": "BABA", "name": "阿里巴巴", "en": "Alibaba Group", "py": "albb", "market": "US", "exchange": "NYSE", "currency": "USD", "sector": "电商平台", "base": 87.36, "cap": "2085亿", "pe": 18.2, "pb": 1.4, "eps": 4.80, "div": "1.14%"},
     {"symbol": "PDD", "name": "拼多多", "en": "PDD Holdings", "py": "pdd", "market": "US", "exchange": "NASDAQ", "currency": "USD", "sector": "电商平台", "base": 96.45, "cap": "1339亿", "pe": 9.8, "pb": 3.7, "eps": 9.84, "div": "0.00%"},
     # 港股 HK
-    {"symbol": "HK00700", "name": "腾讯控股", "en": "Tencent", "py": "txkg", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "互联网", "base": 398.40, "cap": "3.70万亿", "pe": 21.5, "pb": 3.9, "eps": 18.53, "div": "0.85%"},
+    {"symbol": "HK00700", "name": "腾讯控股", "en": "Tencent", "py": "txkg", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "互联网", "base": 349.40, "cap": "3.24万亿", "pe": 21.5, "pb": 3.9, "eps": 18.53, "div": "0.85%"},
     {"symbol": "HK09988", "name": "阿里巴巴-W", "en": "Alibaba HK", "py": "albb", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "电商平台", "base": 83.95, "cap": "1.61万亿", "pe": 17.8, "pb": 1.4, "eps": 4.72, "div": "1.18%"},
     {"symbol": "HK03690", "name": "美团-W", "en": "Meituan", "py": "mt", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "本地生活", "base": 168.70, "cap": "1.03万亿", "pe": 31.2, "pb": 5.8, "eps": 5.41, "div": "0.00%"},
     {"symbol": "HK01810", "name": "小米集团-W", "en": "Xiaomi", "py": "xmjt", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "智能硬件", "base": 28.45, "cap": "7108亿", "pe": 35.6, "pb": 3.7, "eps": 0.80, "div": "0.00%"},
     {"symbol": "HK00941", "name": "中国移动", "en": "China Mobile", "py": "zgyd", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "电信运营", "base": 72.10, "cap": "1.55万亿", "pe": 10.6, "pb": 1.1, "eps": 6.80, "div": "6.72%"},
     {"symbol": "HK09618", "name": "京东集团-SW", "en": "JD.com", "py": "jdjt", "market": "HK", "exchange": "HKEX", "currency": "HKD", "sector": "电商平台", "base": 144.20, "cap": "4580亿", "pe": 12.1, "pb": 1.8, "eps": 11.92, "div": "2.05%"},
     # 指数 INDEX
-    {"symbol": "SH000001", "name": "上证指数", "en": "SSE Composite", "py": "szzs", "market": "INDEX", "exchange": "SSE", "currency": "CNY", "sector": "全球指数", "base": 3326.46, "cap": "--", "pe": 14.2, "pb": 1.3, "eps": 0.0, "div": "2.85%"},
-    {"symbol": "SZ399001", "name": "深证成指", "en": "SZSE Component", "py": "szcz", "market": "INDEX", "exchange": "SZSE", "currency": "CNY", "sector": "全球指数", "base": 10611.72, "cap": "--", "pe": 24.8, "pb": 2.2, "eps": 0.0, "div": "1.62%"},
-    {"symbol": "NDX", "name": "纳斯达克100", "en": "NASDAQ 100", "py": "nsdk", "market": "INDEX", "exchange": "NASDAQ", "currency": "USD", "sector": "全球指数", "base": 20930.37, "cap": "--", "pe": 32.1, "pb": 7.8, "eps": 0.0, "div": "0.78%"},
-    {"symbol": "SPX", "name": "标普500", "en": "S&P 500", "py": "bp500", "market": "INDEX", "exchange": "NYSE", "currency": "USD", "sector": "全球指数", "base": 6032.38, "cap": "--", "pe": 27.4, "pb": 5.1, "eps": 0.0, "div": "1.25%"},
+    {"symbol": "SH000001", "name": "上证指数", "en": "SSE Composite", "py": "szzs", "market": "INDEX", "exchange": "SSE", "currency": "CNY", "sector": "大盘指数", "base": 3652.71, "cap": "--", "pe": 14.2, "pb": 1.3, "eps": 0.0, "div": "2.85%"},
+    {"symbol": "SH000300", "name": "沪深300", "en": "CSI 300", "py": "hs300", "market": "INDEX", "exchange": "SSE", "currency": "CNY", "sector": "大盘指数", "base": 4016.95, "cap": "--", "pe": 13.5, "pb": 1.4, "eps": 0.0, "div": "2.90%"},
+    {"symbol": "SZ399006", "name": "创业板指", "en": "ChiNext Index", "py": "cybz", "market": "INDEX", "exchange": "SZSE", "currency": "CNY", "sector": "大盘指数", "base": 2339.31, "cap": "--", "pe": 33.2, "pb": 4.1, "eps": 0.0, "div": "1.10%"},
+    {"symbol": "SZ399001", "name": "深证成指", "en": "SZSE Component", "py": "szcz", "market": "INDEX", "exchange": "SZSE", "currency": "CNY", "sector": "大盘指数", "base": 10611.72, "cap": "--", "pe": 24.8, "pb": 2.2, "eps": 0.0, "div": "1.62%"},
     {"symbol": "HSI", "name": "恒生指数", "en": "Hang Seng Index", "py": "hszs", "market": "INDEX", "exchange": "HKEX", "currency": "HKD", "sector": "全球指数", "base": 19423.61, "cap": "--", "pe": 9.8, "pb": 1.0, "eps": 0.0, "div": "4.10%"},
+    {"symbol": "NDX", "name": "纳斯达克100", "en": "NASDAQ 100", "py": "nsdk", "market": "INDEX", "exchange": "NASDAQ", "currency": "USD", "sector": "全球指数", "base": 20930.37, "cap": "--", "pe": 32.1, "pb": 7.8, "eps": 0.0, "div": "0.78%"},
 ]
 
 STOCK_MAP: Dict[str, Dict] = {s["symbol"].upper(): s for s in STOCK_DB}
-
-
-def _seed_int(key: str) -> int:
-    return int(hashlib.md5(key.encode("utf-8")).hexdigest()[:8], 16)
 
 
 def _normalize_symbol(raw: str) -> str:
@@ -234,111 +229,62 @@ def _resolve_stock(raw_symbol: str, custom_name: str = "") -> Dict:
     if sym in STOCK_MAP:
         return STOCK_MAP[sym]
 
-    rng = random.Random(_seed_int(sym))
     if sym.startswith(("SH", "SZ", "BJ")):
         market, exchange, currency = "CN", ("SSE" if sym.startswith("SH") else ("SZSE" if sym.startswith("SZ") else "BSE")), "CNY"
-        base = round(rng.uniform(8.5, 185.0), 2)
-        sector = rng.choice(["高端制造", "生物医药", "信息技术", "新能源", "新材料", "消费电子"])
+        sector = "沪深A股"
         code6 = sym[2:]
         name = custom_name or intel_fetcher.KNOWN_ASHARES.get(code6) or f"{sym} A股"
     elif sym.startswith("HK"):
         market, exchange, currency = "HK", "HKEX", "HKD"
-        base = round(rng.uniform(4.2, 120.0), 2)
-        sector = rng.choice(["互联网", "金融地产", "医药健康", "消费零售"])
+        sector = "港股"
         name = custom_name or f"{sym} 港股"
     else:
         market, exchange, currency = "US", "NASDAQ", "USD"
-        base = round(rng.uniform(18.0, 420.0), 2)
-        sector = rng.choice(["科技软件", "半导体", "生物科技", "云计算", "金融科技"])
+        sector = "美股"
         name = custom_name or f"{sym} Corp"
 
-    pe = round(rng.uniform(11.0, 48.0), 1)
-    eps = round(base / pe, 2)
     return {
         "symbol": sym,
         "name": name,
-        "en": f"{sym} Holdings",
+        "en": f"{sym}",
         "py": sym.lower(),
         "market": market,
         "exchange": exchange,
         "currency": currency,
         "sector": sector,
-        "base": base,
-        "cap": f"{round(rng.uniform(45, 2800), 1)}亿",
-        "pe": pe,
-        "pb": round(rng.uniform(1.2, 9.5), 1),
-        "eps": eps,
-        "div": f"{round(rng.uniform(0.0, 3.8), 2)}%",
+        "base": 0.0,
+        "cap": "--",
+        "pe": "--",
+        "pb": "--",
+        "eps": "--",
+        "div": "--",
     }
 
 
-def _generate_series(stock: Dict, period: str = "1D") -> List[Dict]:
-    now = datetime.now()
-    bucket = now.strftime("%Y%m%d%H%M")
-    rng = random.Random(_seed_int(f"{stock['symbol']}:{period}:{bucket[:10]}"))
-
-    counts = {"1D": 78, "5D": 65, "1M": 44, "3M": 66, "1Y": 90}
-    n = counts.get(period, 78)
-    vol_scale = {"1D": 0.0032, "5D": 0.0065, "1M": 0.012, "3M": 0.018, "1Y": 0.025}.get(period, 0.0032)
-
-    base = stock["base"]
-    drift = rng.uniform(-0.0005, 0.0007)
-    price = base * (1 - rng.uniform(-0.015, 0.015))
-    series = []
-
-    for i in range(n):
-        if period == "1D":
-            t = (now - timedelta(minutes=(n - 1 - i) * 3)).strftime("%H:%M")
-        elif period == "5D":
-            t = (now - timedelta(hours=(n - 1 - i) * 2)).strftime("%m-%d %H:00")
-        else:
-            step_days = 1 if period == "1M" else (2 if period == "3M" else 4)
-            t = (now - timedelta(days=(n - 1 - i) * step_days)).strftime("%Y-%m-%d")
-
-        o = price
-        delta = rng.gauss(drift, vol_scale)
-        c = max(0.5, o * (1 + delta))
-        h = max(o, c) * (1 + abs(rng.gauss(0, vol_scale * 0.55)))
-        l = min(o, c) * (1 - abs(rng.gauss(0, vol_scale * 0.55)))
-        v = int(rng.uniform(12000, 185000) * (1 + abs(delta) * 40))
-
-        series.append({
-            "time": t,
-            "open": round(o, 2),
-            "high": round(h, 2),
-            "low": round(l, 2),
-            "close": round(c, 2),
-            "volume": v,
-        })
-        price = c
-
-    live_rng = random.Random(_seed_int(f"{stock['symbol']}:{bucket}"))
-    jitter = 1 + live_rng.uniform(-0.0018, 0.0018)
-    last = series[-1]
-    last["close"] = round(last["close"] * jitter, 2)
-    last["high"] = round(max(last["high"], last["close"]), 2)
-    last["low"] = round(min(last["low"], last["close"]), 2)
-    return series
-
-
-def _build_summary(stock: Dict) -> Dict:
-    series = _generate_series(stock, "1D")
-    prev_close = stock["base"]
-    current = series[-1]["close"]
-    change = round(current - prev_close, 2)
-    change_pct = round((change / prev_close) * 100, 2) if prev_close else 0.0
-    spark = [pt["close"] for pt in series[::4]]
+def _build_summary_with_live(stock: Dict, live: Optional[Dict[str, Any]]) -> Dict:
+    if live:
+        price = live["price"]
+        prev = live["prev_close"]
+        change = live["change"]
+        pct = live["change_pct"]
+        # Simple 5-point sparkline anchored to open/low/high/close
+        spark = [prev, live.get("open", prev), live.get("low", price), live.get("high", price), price]
+    else:
+        price = stock["base"]
+        change = 0.0
+        pct = 0.0
+        spark = [price, price, price]
     return {
         "symbol": stock["symbol"],
-        "name": stock["name"],
+        "name": (live.get("name") if live and live.get("name") else None) or stock["name"],
         "en": stock["en"],
         "market": stock["market"],
         "exchange": stock["exchange"],
         "currency": stock["currency"],
         "sector": stock["sector"],
-        "price": current,
+        "price": price,
         "change": change,
-        "change_pct": change_pct,
+        "change_pct": pct,
         "sparkline": spark,
     }
 
@@ -348,24 +294,28 @@ def health():
     return {
         "status": "ok",
         "timestamp": datetime.now().isoformat(),
+        "akshare_available": market_data.ak is not None,
         "scheduler": SCHEDULER_STATE,
     }
 
 
 @app.get("/api/markets")
-def get_markets(category: str = Query("CN", description="CN | US | HK | INDEX | ALL")):
+async def get_markets(category: str = Query("CN", description="CN | US | HK | INDEX | ALL")):
     cat = category.upper()
     items = STOCK_DB if cat == "ALL" else [s for s in STOCK_DB if s["market"] == cat]
-    return {"category": cat, "items": [_build_summary(s) for s in items]}
+    live_map = await market_data.fetch_batch_realtime_quotes([s["symbol"] for s in items])
+    return {"category": cat, "items": [_build_summary_with_live(s, live_map.get(s["symbol"])) for s in items]}
 
 
 @app.get("/api/search")
 async def search_stocks(q: str = Query("", description="股票代码、名称或拼音")):
     kw = q.strip().lower()
     if not kw:
-        return {"query": "", "items": [_build_summary(s) for s in STOCK_DB[:8]]}
+        items = STOCK_DB[:8]
+        live_map = await market_data.fetch_batch_realtime_quotes([s["symbol"] for s in items])
+        return {"query": "", "items": [_build_summary_with_live(s, live_map.get(s["symbol"])) for s in items]}
 
-    matches = []
+    candidates: List[Dict] = []
     seen = set()
     for s in STOCK_DB:
         if (
@@ -374,11 +324,10 @@ async def search_stocks(q: str = Query("", description="股票代码、名称或
             or kw in s["en"].lower()
             or kw in s["py"].lower()
         ):
-            matches.append(_build_summary(s))
+            candidates.append(s)
             seen.add(s["symbol"])
 
-    # Live A-share suggest enrichment via Eastmoney for any A-share code/name
-    if len(matches) < 6:
+    if len(candidates) < 6:
         try:
             async with httpx.AsyncClient(timeout=4.0, headers=intel_fetcher.HEADERS) as client:
                 r = await client.get(
@@ -402,21 +351,25 @@ async def search_stocks(q: str = Query("", description="股票代码、名称或
                         sym = f"{prefix}{code6}"
                         if sym not in seen:
                             STOCK_MAP[sym] = _resolve_stock(sym, custom_name=name)
-                            matches.append(_build_summary(STOCK_MAP[sym]))
+                            candidates.append(STOCK_MAP[sym])
                             seen.add(sym)
         except Exception:
             pass
 
     norm = _normalize_symbol(q)
     if norm not in seen and len(kw) >= 2 and kw.replace(".", "").isalnum():
-        dyn = _resolve_stock(norm)
-        matches.insert(0, _build_summary(dyn))
+        candidates.insert(0, _resolve_stock(norm))
 
-    return {"query": q, "items": matches[:12]}
+    candidates = candidates[:12]
+    live_map = await market_data.fetch_batch_realtime_quotes([s["symbol"] for s in candidates])
+    return {"query": q, "items": [_build_summary_with_live(s, live_map.get(s["symbol"])) for s in candidates]}
 
 
 @app.get("/api/quote/{symbol}")
-async def get_quote(symbol: str, period: str = Query("1D", description="1D | 5D | 1M | 3M | 1Y")):
+async def get_quote(
+    symbol: str,
+    period: str = Query("3M", description="1D | 5D | 1M | 3M | 6M | 1Y | WEEK | MONTH"),
+):
     sym = _normalize_symbol(symbol)
     if sym not in STOCK_MAP and sym.startswith(("SH", "SZ", "BJ")) and len(sym) == 8:
         try:
@@ -429,59 +382,121 @@ async def get_quote(symbol: str, period: str = Query("1D", description="1D | 5D 
 
     stock = _resolve_stock(sym)
     period_up = period.upper()
-    if period_up not in {"1D", "5D", "1M", "3M", "1Y"}:
-        period_up = "1D"
+    valid_periods = {"1D", "5D", "1M", "3M", "6M", "1Y", "WEEK", "MONTH"}
+    if period_up not in valid_periods:
+        period_up = "3M"
 
-    series = _generate_series(stock, period_up)
-    day_series = series if period_up == "1D" else _generate_series(stock, "1D")
+    is_intraday = period_up in {"1D", "5D"}
+    peer_stocks = [s for s in STOCK_DB if s["market"] == stock["market"] and s["symbol"] != stock["symbol"]][:5]
 
-    prev_close = stock["base"]
-    current = day_series[-1]["close"]
-    change = round(current - prev_close, 2)
-    change_pct = round((change / prev_close) * 100, 2) if prev_close else 0.0
+    # Map period -> (freq, fetch_limit, display_bars)
+    kline_cfg = {
+        "1M": ("day", 120, 24),
+        "3M": ("day", 160, 66),
+        "6M": ("day", 220, 130),
+        "1Y": ("day", 320, 240),
+        "WEEK": ("week", 180, 104),
+        "MONTH": ("month", 140, 60),
+    }
 
-    day_open = day_series[0]["open"]
-    day_high = max(p["high"] for p in day_series)
-    day_low = min(p["low"] for p in day_series)
-    total_vol = sum(p["volume"] for p in day_series)
-    total_amt = round(total_vol * current, 2)
+    # Concurrent real data fetches (zero synthetic fallbacks)
+    spot_task = market_data.fetch_eastmoney_spot(sym) if sym.startswith(("SH", "SZ", "BJ")) else asyncio.sleep(0, result=None)
+    trades_task = market_data.fetch_recent_trades(sym, limit=10) if market_data.is_ashare_stock(sym) else asyncio.sleep(0, result=[])
+    batch_syms = [sym] + [p["symbol"] for p in peer_stocks]
+    batch_task = market_data.fetch_batch_realtime_quotes(batch_syms)
 
-    rng = random.Random(_seed_int(f"book:{stock['symbol']}:{datetime.now().strftime('%Y%m%d%H%M')}"))
-    step = round(max(0.01, current * 0.0006), 2)
-    asks = [
-        {"level": f"卖{i}", "price": round(current + step * i, 2), "volume": rng.randint(12, 980)}
-        for i in range(5, 0, -1)
-    ]
-    bids = [
-        {"level": f"买{i}", "price": round(max(0.01, current - step * i), 2), "volume": rng.randint(12, 980)}
-        for i in range(1, 6)
-    ]
-    sum_bid = sum(b["volume"] for b in bids)
-    sum_ask = sum(a["volume"] for a in asks)
-    bid_ratio = round(((sum_bid - sum_ask) / max(1, sum_bid + sum_ask)) * 100, 2)
+    if is_intraday:
+        ndays = 1 if period_up == "1D" else 5
+        intraday_task = market_data.fetch_intraday_series(sym, ndays=ndays)
+        daily_task = market_data.fetch_kline_df(sym, "day", 260)
+        spot, live_trades, batch_map, intraday_res, (df_daily, daily_src) = await asyncio.gather(
+            spot_task, trades_task, batch_task, intraday_task, daily_task
+        )
+        df_kline, kline_src = df_daily, daily_src
+    else:
+        freq, fetch_lim, _ = kline_cfg[period_up]
+        kline_task = market_data.fetch_kline_df(sym, freq, fetch_lim)
+        spot, live_trades, batch_map, (df_kline, kline_src) = await asyncio.gather(
+            spot_task, trades_task, batch_task, kline_task
+        )
+        intraday_res = None
 
-    now = datetime.now()
-    trades = []
-    for i in range(8):
-        t_str = (now - timedelta(seconds=i * 11)).strftime("%H:%M:%S")
-        side = "B" if rng.random() > 0.48 else "S"
-        p = round(current + (step if side == "B" else -step) * rng.choice([0, 1]), 2)
-        trades.append({"time": t_str, "price": p, "volume": rng.randint(5, 420), "side": side})
+    live_qt = batch_map.get(sym)
 
-    peers = [
-        _build_summary(s)
-        for s in STOCK_DB
-        if s["market"] == stock["market"] and s["symbol"] != stock["symbol"]
-    ][:5]
+    # Resolve real name, sector
+    name = (spot.get("name") if spot and spot.get("name") else None) or (live_qt.get("name") if live_qt else None) or stock["name"]
+    sector = (spot.get("sector") if spot and spot.get("sector") else None) or stock["sector"]
+
+    # Compute quant indicators on real daily/weekly/monthly K-lines
+    quant_pack: Dict[str, Any] = {"series": [], "anomalies": [], "quant_summary": {}, "week52_high": 0.0, "week52_low": 0.0}
+    if df_kline is not None and not df_kline.empty:
+        disp_bars = 90 if is_intraday else kline_cfg[period_up][2]
+        is_daily_bar = True if is_intraday else (kline_cfg[period_up][0] == "day")
+        quant_pack = market_data.compute_quant_indicators(
+            df_kline, sym, stock_name=name, display_bars=disp_bars, is_daily=is_daily_bar
+        )
+
+    if is_intraday and intraday_res and intraday_res.get("series"):
+        series = intraday_res["series"]
+        anomalies = intraday_res.get("anomalies", [])
+        data_source = intraday_res.get("source", "eastmoney_intraday")
+    elif quant_pack["series"]:
+        series = quant_pack["series"]
+        anomalies = quant_pack["anomalies"]
+        data_source = kline_src
+    else:
+        series = []
+        anomalies = []
+        data_source = "unavailable"
+
+    # Merge real Eastmoney Spot + real Tencent QT (both 100% real exchange feeds)
+    src_spot = spot or {}
+    src_qt = live_qt or {}
+    last_bar = series[-1] if series else {}
+    prev_bar = series[-2] if len(series) >= 2 else {}
+
+    current = src_spot.get("price") or src_qt.get("price") or last_bar.get("close", 0.0)
+    prev_close = src_spot.get("prev_close") or src_qt.get("prev_close") or prev_bar.get("close", current)
+    change = src_spot.get("change") if src_spot.get("price") else (src_qt.get("change") if src_qt.get("price") else round(current - prev_close, 2))
+    change_pct = src_spot.get("change_pct") if src_spot.get("price") else (src_qt.get("change_pct") if src_qt.get("price") else (round((change / prev_close) * 100, 2) if prev_close else 0.0))
+    day_open = src_spot.get("open") or src_qt.get("open") or last_bar.get("open", current)
+    day_high = src_spot.get("high") or src_qt.get("high") or last_bar.get("high", current)
+    day_low = src_spot.get("low") or src_qt.get("low") or last_bar.get("low", current)
+    total_vol = src_spot.get("volume") or src_qt.get("volume") or last_bar.get("volume", 0)
+    total_amt = src_spot.get("amount") or src_qt.get("amount") or 0.0
+    turnover_rate = (src_spot.get("turnover_rate") if src_spot.get("turnover_rate") not in (None, "--") else None) or src_qt.get("turnover_rate") or "--"
+    volume_ratio = src_spot.get("volume_ratio") or src_qt.get("volume_ratio") or quant_pack["quant_summary"].get("vol_ratio")
+    market_cap = (src_spot.get("market_cap") if src_spot.get("market_cap") not in (None, "--") else None) or src_qt.get("market_cap") or "--"
+    float_cap = (src_spot.get("float_cap") if src_spot.get("float_cap") not in (None, "--") else None) or src_qt.get("float_cap") or "--"
+    pe_ttm = (src_spot.get("pe_ttm") if src_spot.get("pe_ttm") not in (None, "--") else None) or src_qt.get("pe_ttm") or "--"
+    pb = (src_spot.get("pb") if src_spot.get("pb") not in (None, "--") else None) or src_qt.get("pb") or "--"
+    eps = (src_spot.get("eps") if src_spot.get("eps") not in (None, "--") else None) or src_qt.get("eps") or "--"
+    limit_up_price = src_qt.get("limit_up_price")
+    limit_down_price = src_qt.get("limit_down_price")
+    order_book = src_spot.get("order_book") or src_qt.get("order_book") or {"asks": [], "bids": [], "bid_ratio": 0.0, "diff": 0}
+    quote_time = src_qt.get("quote_time") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # 100% real trades: Eastmoney details/get -> fallback to real intraday 1-min bars (never random)
+    trades = live_trades or []
+    if not trades and intraday_res and intraday_res.get("series"):
+        tail_bars = intraday_res["series"][-8:][::-1]
+        for idx_t, tb in enumerate(tail_bars):
+            prev_p = tail_bars[idx_t + 1]["close"] if idx_t + 1 < len(tail_bars) else prev_close
+            side = "B" if tb["close"] >= prev_p else "S"
+            trades.append({"time": tb["time"], "price": tb["close"], "volume": tb["volume"], "side": side})
+
+    peers = [_build_summary_with_live(p, batch_map.get(p["symbol"])) for p in peer_stocks]
+    w52_high = quant_pack["week52_high"] or day_high
+    w52_low = quant_pack["week52_low"] or day_low
 
     return {
-        "symbol": stock["symbol"],
-        "name": stock["name"],
+        "symbol": sym,
+        "name": name,
         "en": stock["en"],
         "market": stock["market"],
         "exchange": stock["exchange"],
         "currency": stock["currency"],
-        "sector": stock["sector"],
+        "sector": sector,
         "price": current,
         "prev_close": prev_close,
         "change": change,
@@ -491,21 +506,179 @@ async def get_quote(symbol: str, period: str = Query("1D", description="1D | 5D 
         "low": day_low,
         "volume": total_vol,
         "amount": total_amt,
-        "turnover_rate": f"{round(rng.uniform(0.45, 4.85), 2)}%",
-        "market_cap": stock["cap"],
-        "pe_ttm": stock["pe"],
-        "pb": stock["pb"],
-        "eps": stock["eps"],
-        "dividend_yield": stock["div"],
-        "week52_high": round(max(day_high, prev_close * rng.uniform(1.18, 1.48)), 2),
-        "week52_low": round(min(day_low, prev_close * rng.uniform(0.62, 0.86)), 2),
-        "updated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "turnover_rate": turnover_rate,
+        "volume_ratio": volume_ratio,
+        "market_cap": market_cap,
+        "float_cap": float_cap,
+        "pe_ttm": pe_ttm,
+        "pb": pb,
+        "eps": eps,
+        "limit_up_price": limit_up_price,
+        "limit_down_price": limit_down_price,
+        "week52_high": w52_high,
+        "week52_low": w52_low,
+        "updated_at": quote_time,
         "period": period_up,
+        "is_intraday": is_intraday,
+        "data_source": data_source,
         "series": series,
-        "order_book": {"asks": asks, "bids": bids, "bid_ratio": bid_ratio, "diff": sum_bid - sum_ask},
+        "anomalies": anomalies,
+        "quant_summary": quant_pack["quant_summary"],
+        "order_book": order_book,
         "trades": trades,
         "peers": peers,
     }
+
+
+@app.get("/api/fundflow/{symbol}")
+async def get_fundflow(symbol: str, days: int = Query(20, ge=5, le=60)):
+    sym = _normalize_symbol(symbol)
+    return await market_data.fetch_capital_flow(sym, days=days)
+
+
+@app.get("/api/compare/{symbol}")
+async def get_benchmark_compare(
+    symbol: str,
+    period: str = Query("3M", description="1M | 3M | 6M | 1Y"),
+):
+    sym = _normalize_symbol(symbol)
+    stock = _resolve_stock(sym)
+    spot = await market_data.fetch_eastmoney_spot(sym) if sym.startswith(("SH", "SZ", "BJ")) else None
+    name = (spot.get("name") if spot and spot.get("name") else None) or stock["name"]
+    sector = (spot.get("sector") if spot and spot.get("sector") else None) or stock["sector"]
+    return await market_data.fetch_benchmark_comparison(sym, name, sector, period=period)
+
+
+# ==================== MULTIMODAL ALIGNMENT & FUSION APIS ====================
+
+def _normalize_fusion_symbol(raw: str) -> str:
+    s = (raw or "").strip().upper()
+    if "." in s:
+        parts = s.split(".")
+        if len(parts) == 2 and parts[0].isdigit() and parts[1] in ("SH", "SZ", "BJ"):
+            return f"{parts[1]}{parts[0]}"
+    return _normalize_symbol(s)
+
+
+async def compute_fusion_payload(
+    symbol: str,
+    anchor: str = "",
+    lookback_days: int = 14,
+    refresh_intel: bool = False,
+) -> Dict[str, Any]:
+    import pandas as pd
+
+    intel_store.init_db()
+    sym = _normalize_fusion_symbol(symbol)
+    stock = _resolve_stock(sym)
+    is_cn = sym.startswith(("SH", "SZ", "BJ")) and len(sym) == 8 and sym[2:].isdigit()
+    code6 = sym[2:] if is_cn else stock["name"]
+
+    # Fetch real daily K-line, live spot/name, and capital flow in parallel
+    kline_task = market_data.fetch_kline_df(sym, freq="day", limit=180)
+    qt_task = market_data.fetch_batch_realtime_quotes([sym])
+    ff_task = market_data.fetch_capital_flow(sym, days=20) if is_cn else asyncio.sleep(0, result=None)
+    (kline_df, _src), qt_map, fundflow = await asyncio.gather(kline_task, qt_task, ff_task)
+
+    if kline_df is None or kline_df.empty:
+        return {
+            "error": f"未能获取到 {sym} 的真实历史K线数据",
+            "supported": False,
+        }
+
+    qt_info = qt_map.get(sym) or {}
+    stock_name = qt_info.get("name") or stock["name"]
+    sector = stock.get("sector") or "A股"
+
+    # Enrich K-line with quant indicators & anomaly flags
+    quant_pack = market_data.compute_quant_indicators(kline_df, sym)
+    enriched_df = pd.DataFrame(quant_pack["series"])
+
+    # Load real off-market items (crawl fresh if empty or requested)
+    stored_items = intel_store.query_intel_items(
+        query_key=code6, symbol=sym, source_type="all", sort_by="time", limit=120
+    )
+    if refresh_intel or len(stored_items) < 3:
+        try:
+            crawl_res = await intel_fetcher.crawl_offmarket_intel(code6)
+            if crawl_res.get("items"):
+                intel_store.upsert_intel_items(crawl_res["items"])
+                intel_store.record_crawl_job(
+                    query_key=crawl_res["target"]["query_key"],
+                    trigger_type="fusion_sync",
+                    sources_used=crawl_res["sources_used"],
+                    raw_count=crawl_res["raw_count"],
+                    clean_count=crawl_res["clean_count"],
+                    saved_count=len(crawl_res["items"]),
+                    dedup_dropped=crawl_res["dedup_dropped"],
+                    duration_ms=crawl_res["duration_ms"],
+                    status="ok",
+                    message="多模态研判同步抓取",
+                )
+            stored_items = intel_store.query_intel_items(
+                query_key=code6, symbol=sym, source_type="all", sort_by="time", limit=120
+            )
+        except Exception:
+            pass
+
+    return fusion_engine.build_multimodal_fusion(
+        symbol=sym,
+        stock_name=stock_name,
+        sector=sector,
+        kline_df=enriched_df,
+        offmarket_items=stored_items,
+        fundflow=fundflow,
+        anchor=anchor or None,
+        lookback_days=lookback_days,
+    )
+
+
+@app.get("/api/fusion/{symbol}")
+async def get_multimodal_fusion(
+    symbol: str,
+    anchor: str = Query("", description="决策基准时点，如 2026-12-10 或 2026-12-10 15:00；留空默认最新收盘日"),
+    lookback_days: int = Query(14, ge=3, le=60, description="场外资讯回看天数"),
+    refresh: bool = Query(False, description="是否重新实时抓取场外资讯"),
+):
+    return await compute_fusion_payload(
+        symbol=symbol,
+        anchor=anchor,
+        lookback_days=lookback_days,
+        refresh_intel=refresh,
+    )
+
+
+@app.get("/api/fusion/{symbol}/report")
+async def download_fusion_report(
+    symbol: str,
+    fmt: str = Query("md", alias="format", description="md | json"),
+    anchor: str = Query("", description="决策基准时点"),
+    lookback_days: int = Query(14, ge=3, le=60),
+):
+    import json as _json
+
+    payload = await compute_fusion_payload(symbol=symbol, anchor=anchor, lookback_days=lookback_days)
+    if payload.get("error"):
+        return JSONResponse(payload, status_code=404)
+
+    sym = payload["meta"]["symbol"]
+    bar_date = payload["on_market"]["anchor_bar_date"]
+
+    if fmt.lower() == "json":
+        metrics_obj = {k: v for k, v in payload.items() if k != "report_markdown"}
+        content = _json.dumps(metrics_obj, ensure_ascii=False, indent=2)
+        return PlainTextResponse(
+            content=content,
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="metrics_{sym}_{bar_date}.json"'},
+        )
+
+    md_text = payload["report_markdown"]
+    return PlainTextResponse(
+        content=md_text,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="analysis_{sym}_{bar_date}.md"'},
+    )
 
 
 # ==================== A-SHARE OFF-MARKET INTELLIGENCE APIS ====================
@@ -545,7 +718,6 @@ async def get_offmarket_intel(
     )
 
     pipeline_stats: Optional[Dict[str, Any]] = None
-    # Automatically fetch from real sources if user asked for refresh OR no stored items yet
     if refresh or not stored_items:
         crawl_res = await intel_fetcher.crawl_offmarket_intel(q)
         saved = intel_store.upsert_intel_items(crawl_res["items"])
@@ -580,7 +752,6 @@ async def get_offmarket_intel(
             limit=limit,
         )
 
-    # Compute source breakdown across all stored records for this target
     all_for_target = intel_store.query_intel_items(
         query_key=target["query_key"], symbol=target["symbol"], source_type="all", sort_by=sort, limit=200
     )
@@ -709,8 +880,22 @@ def delete_scheduler_target(query_key: str):
     return {"status": "ok" if ok else "not_found", "targets": intel_store.list_watched_targets()}
 
 
-# 托管前端页面
-FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+# ==================== FRONTEND & STATIC ASSETS ====================
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+FRONTEND_INDEX = FRONTEND_DIR / "index.html"
+FRONTEND_ECHARTS = FRONTEND_DIR / "echarts.min.js"
+
+
+@app.get("/static/echarts.min.js")
+def serve_echarts():
+    if FRONTEND_ECHARTS.exists():
+        return FileResponse(
+            str(FRONTEND_ECHARTS),
+            media_type="application/javascript",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    return JSONResponse({"error": "echarts.min.js not found"}, status_code=404)
 
 
 @app.get("/")

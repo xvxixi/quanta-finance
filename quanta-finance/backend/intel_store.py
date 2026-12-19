@@ -127,16 +127,32 @@ def upsert_intel_items(items: List[Dict[str, Any]]) -> Dict[str, int]:
     with _connect() as conn:
         for item in items:
             exists = conn.execute(
-                "SELECT id FROM intel_items WHERE dedup_key = ?", (item["dedup_key"],)
+                "SELECT id, published_at, extra_json FROM intel_items WHERE dedup_key = ?", (item["dedup_key"],)
             ).fetchone()
             tags_json = json.dumps(item.get("clean_tags", []), ensure_ascii=False)
-            extra_json = json.dumps(item.get("extra", {}), ensure_ascii=False)
+            inc_extra = dict(item.get("extra", {}) or {})
+            extra_json = json.dumps(inc_extra, ensure_ascii=False)
 
             if exists:
+                old_pub = str(exists["published_at"] or "").strip()
+                new_pub = str(item.get("published_at") or "").strip()
+                # Upgrade stored timestamp if old was missing, date-only, or truncated to 00:00:00 while new has real HH:MM
+                old_is_weak = (not old_pub) or len(old_pub) <= 10 or old_pub.endswith("00:00:00")
+                new_is_exact = len(new_pub) >= 16 and not new_pub.endswith("00:00:00")
+                chosen_pub = new_pub if (new_is_exact and (old_is_weak or new_pub != old_pub)) else (old_pub or new_pub)
+                try:
+                    merged_extra = json.loads(exists["extra_json"] or "{}")
+                except Exception:
+                    merged_extra = {}
+                merged_extra.update(inc_extra)
+                merged_extra_json = json.dumps(merged_extra, ensure_ascii=False)
+
                 conn.execute(
                     """
                     UPDATE intel_items
                     SET query_key = CASE WHEN query_key = '' THEN ? ELSE query_key END,
+                        published_at = ?,
+                        extra_json = ?,
                         clicks = MAX(clicks, ?),
                         comments = MAX(comments, ?),
                         relevance_score = MAX(relevance_score, ?),
@@ -146,6 +162,8 @@ def upsert_intel_items(items: List[Dict[str, Any]]) -> Dict[str, int]:
                     """,
                     (
                         item.get("query_key", ""),
+                        chosen_pub,
+                        merged_extra_json,
                         int(item.get("clicks", 0)),
                         int(item.get("comments", 0)),
                         float(item.get("relevance_score", 0.0)),

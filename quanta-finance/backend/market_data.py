@@ -281,6 +281,19 @@ async def fetch_batch_realtime_quotes(symbols: List[str]) -> Dict[str, Dict[str,
                     qt_raw = parts[30].strip() if len(parts) > 30 else ""
                     if len(qt_raw) == 14 and qt_raw.isdigit():
                         quote_time = f"{qt_raw[:4]}-{qt_raw[4:6]}-{qt_raw[6:8]} {qt_raw[8:10]}:{qt_raw[10:12]}:{qt_raw[12:14]}"
+                elif len(parts) > 45:
+                    # Real live valuation fields for US & HK from Tencent QT
+                    pe_v = _safe_float(parts[39])
+                    if pe_v != 0:
+                        pe_ttm = round(pe_v, 2)
+                        if pe_v > 0:
+                            eps = round(price / pe_v, 2)
+                    tc_yi = _safe_float(parts[45])
+                    if tc_yi > 0:
+                        market_cap = _fmt_market_cap(tc_yi * 1e8)
+                    qt_raw = parts[30].strip() if len(parts) > 30 else ""
+                    if len(qt_raw) >= 16:
+                        quote_time = qt_raw.replace("/", "-")
 
                 out[orig_sym] = {
                     "symbol": orig_sym,
@@ -441,8 +454,24 @@ def _fetch_akshare_daily_sync(qq_code: str, days: int) -> Optional[pd.DataFrame]
         return None
 
 
+US_NYSE_SYMBOLS = {
+    "TSM", "BABA", "JPM", "V", "MA", "WMT", "KO", "DIS", "BA", "ORCL", "CRM",
+    "NKE", "XOM", "CVX", "UNH", "LLY", "UBER", "NIO", "XPEV", "IBM", "GS", "BAC", "BRK.B",
+}
+
+
+def _us_kline_candidates(qq_code: str, symbol: str) -> List[str]:
+    """Build Tencent usfqkline candidate codes with exchange suffix (.OQ / .N)."""
+    if qq_code in ("us.NDX", "us.INX") or "." in qq_code[2:]:
+        return [qq_code]
+    sym_u = symbol.strip().upper()
+    if sym_u in US_NYSE_SYMBOLS:
+        return [f"{qq_code}.N", f"{qq_code}.OQ", qq_code]
+    return [f"{qq_code}.OQ", f"{qq_code}.N", qq_code]
+
+
 async def fetch_kline_df(symbol: str, freq: str = "day", limit: int = 260) -> Tuple[Optional[pd.DataFrame], str]:
-    """Fetch real OHLCV DataFrame (AkShare primary for A-share daily, Tencent fqkline fast fallback & weekly/monthly/index/ETF)."""
+    """Fetch real OHLCV DataFrame (AkShare primary for A-share daily, Tencent usfqkline for US, fqkline for A-share/HK/index)."""
     qq_code = to_tencent_code(symbol)
     cache_key = f"kline:{qq_code}:{freq}:{limit}"
     cached = _cache_get(cache_key)
@@ -461,36 +490,45 @@ async def fetch_kline_df(symbol: str, freq: str = "day", limit: int = 260) -> Tu
         except Exception:
             pass
 
-    # 2. Direct Tencent fqkline (supports A-shares, indices, ETFs, HK, US, day/week/month)
-    # Note: Tencent fqkline requires the trailing ',qfq' slot even for A-share indices (sh000001/sh000300/sz399006)
-    param_str = f"{qq_code},{freq},,,{limit},qfq"
+    # 2. Tencent K-line: use dedicated `usfqkline/get` with exchange suffix (.OQ / .N) for US stocks/indices
+    is_us = qq_code.startswith("us")
+    endpoint = (
+        "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get"
+        if is_us
+        else "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+    )
+    candidates = _us_kline_candidates(qq_code, symbol) if is_us else [qq_code]
+
     try:
         async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
-            r = await client.get(
-                "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-                params={"param": param_str},
-            )
-            node = (r.json().get("data") or {}).get(qq_code) or {}
-            rows = node.get(f"qfq{freq}") or node.get(freq) or []
-            if rows:
-                records = []
-                for row in rows:
-                    if len(row) < 6:
-                        continue
-                    records.append(
-                        {
-                            "time": str(row[0]),
-                            "open": _safe_float(row[1]),
-                            "close": _safe_float(row[2]),
-                            "high": _safe_float(row[3]),
-                            "low": _safe_float(row[4]),
-                            "volume": _safe_float(row[5]),
-                        }
-                    )
-                df = pd.DataFrame(records)
-                if not df.empty:
-                    df = df[df["close"] > 0].tail(limit).reset_index(drop=True)
-                    return _cache_set(cache_key, (df, "tencent"), ttl=120.0)
+            for cand in candidates:
+                param_str = f"{cand},{freq},,,{limit},qfq"
+                try:
+                    r = await client.get(endpoint, params={"param": param_str})
+                    node = (r.json().get("data") or {}).get(cand) or {}
+                    rows = node.get(f"qfq{freq}") or node.get(freq) or []
+                    if len(rows) >= 5:
+                        records = []
+                        for row in rows:
+                            if len(row) < 6:
+                                continue
+                            records.append(
+                                {
+                                    "time": str(row[0]),
+                                    "open": _safe_float(row[1]),
+                                    "close": _safe_float(row[2]),
+                                    "high": _safe_float(row[3]),
+                                    "low": _safe_float(row[4]),
+                                    "volume": _safe_float(row[5]),
+                                }
+                            )
+                        df = pd.DataFrame(records)
+                        if not df.empty:
+                            df = df[df["close"] > 0].tail(limit).reset_index(drop=True)
+                            if len(df) >= 5:
+                                return _cache_set(cache_key, (df, "tencent_us" if is_us else "tencent"), ttl=120.0)
+                except Exception:
+                    continue
     except Exception:
         pass
 
@@ -579,20 +617,24 @@ async def fetch_intraday_series(symbol: str, ndays: int = 1) -> Optional[Dict[st
         except Exception:
             pass
 
-    # Fallback: Tencent minute query (1-day)
+    # Fallback: Tencent minute query (1-day; uses UsMinute/query for US stocks/indices)
     if ndays == 1:
         qq_code = to_tencent_code(symbol)
+        is_us = qq_code.startswith("us")
+        min_endpoint = (
+            "https://web.ifzq.gtimg.cn/appstock/app/UsMinute/query"
+            if is_us
+            else "https://web.ifzq.gtimg.cn/appstock/app/minute/query"
+        )
+        cands = _us_kline_candidates(qq_code, symbol) if is_us else [qq_code]
         try:
             async with httpx.AsyncClient(timeout=7.0, headers=HEADERS) as client:
-                r = await client.get(
-                    "https://web.ifzq.gtimg.cn/appstock/app/minute/query",
-                    params={"code": qq_code},
-                )
-                node = (r.json().get("data") or {}).get(qq_code) or {}
-                rows = (node.get("data") or {}).get("data") or []
-                qt = (node.get("qt") or {}).get(qq_code) or []
-                pre_close = _safe_float(qt[4]) if len(qt) > 4 else 0.0
-                if rows:
+                for cand in cands:
+                    r = await client.get(min_endpoint, params={"code": cand})
+                    node = (r.json().get("data") or {}).get(cand) or {}
+                    rows = (node.get("data") or {}).get("data") or []
+                    qt = (node.get("qt") or {}).get(cand) or []
+                    pre_close = _safe_float(qt[4]) if len(qt) > 4 else 0.0
                     series = []
                     prev_cum_vol = 0
                     cum_amt = 0.0
@@ -601,14 +643,17 @@ async def fetch_intraday_series(symbol: str, ndays: int = 1) -> Optional[Dict[st
                         if len(parts) < 3:
                             continue
                         hhmm = parts[0]
-                        t_label = f"{hhmm[:2]}:{hhmm[2:]}" if len(hhmm) == 4 else hhmm
                         p = _safe_float(parts[1])
+                        if p <= 0:
+                            continue
+                        t_label = f"{hhmm[:2]}:{hhmm[2:]}" if len(hhmm) == 4 else hhmm
                         cum_v = int(_safe_float(parts[2]))
                         bar_v = max(0, cum_v - prev_cum_vol)
                         prev_cum_vol = cum_v
-                        amt = _safe_float(parts[3]) if len(parts) > 3 else (cum_amt + bar_v * p * 100)
+                        vol_mult = 1.0 if is_us else 100.0
+                        amt = _safe_float(parts[3]) if len(parts) > 3 else (cum_amt + bar_v * p * vol_mult)
                         cum_amt = amt
-                        avg_p = (amt / (cum_v * 100)) if cum_v > 0 and amt > 0 else p
+                        avg_p = (amt / (cum_v * vol_mult)) if cum_v > 0 and amt > 0 else p
                         pct = round(((p - pre_close) / pre_close) * 100, 2) if pre_close else 0.0
                         series.append(
                             {
@@ -623,12 +668,12 @@ async def fetch_intraday_series(symbol: str, ndays: int = 1) -> Optional[Dict[st
                                 "change_pct": pct,
                             }
                         )
-                    if series:
+                    if len(series) >= 2:
                         res = {
                             "pre_close": round(pre_close, 2) if pre_close else series[0]["open"],
                             "series": series,
                             "anomalies": [],
-                            "source": "tencent_intraday",
+                            "source": "tencent_us_intraday" if is_us else "tencent_intraday",
                         }
                         return _cache_set(cache_key, res, ttl=25.0)
         except Exception:
@@ -933,6 +978,7 @@ def compute_quant_indicators(
         "quant_summary": quant_summary,
         "week52_high": week52_high,
         "week52_low": week52_low,
+        "week52_bars_used": int(min(250, len(d))),
     }
 
 
@@ -1019,30 +1065,85 @@ async def fetch_capital_flow(symbol: str, days: int = 20) -> Dict[str, Any]:
             )
         return rows
 
-    # Run daily & intraday sequentially with slight pause so Eastmoney doesn't drop concurrent sockets
+    async def _day_sina():
+        qq_code = to_tencent_code(symbol)
+        if not qq_code.startswith(("sh", "sz", "bj")):
+            return []
+        async with httpx.AsyncClient(timeout=8.0, headers={**HEADERS, "Referer": "https://finance.sina.com.cn/"}) as client:
+            r = await client.get(
+                "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssl_qsfx_lscjfb",
+                params={"page": 1, "num": days, "sort": "opendate", "asc": 0, "daima": qq_code},
+            )
+            arr = r.json()
+            if not isinstance(arr, list):
+                return []
+        rows = []
+        for item in reversed(arr):
+            if not isinstance(item, dict) or not item.get("opendate"):
+                continue
+            r0_net = _safe_float(item.get("r0_net"))
+            r1_net = _safe_float(item.get("r1_net"))
+            r2_net = _safe_float(item.get("r2_net"))
+            r3_net = _safe_float(item.get("r3_net"))
+            main_net_yuan = r0_net + r1_net
+            total_amt = _safe_float(item.get("r0")) + _safe_float(item.get("r1")) + _safe_float(item.get("r2")) + _safe_float(item.get("r3"))
+            main_pct = (main_net_yuan / total_amt * 100.0) if total_amt > 0 else (_safe_float(item.get("ratioamount")) * 100.0)
+            rows.append(
+                {
+                    "date": str(item["opendate"]),
+                    "main_net": round(main_net_yuan / 1e4, 2),
+                    "small_net": round(r3_net / 1e4, 2),
+                    "medium_net": round(r2_net / 1e4, 2),
+                    "large_net": round(r1_net / 1e4, 2),
+                    "super_net": round(r0_net / 1e4, 2),
+                    "main_pct": round(main_pct, 2),
+                    "small_pct": round((r3_net / total_amt * 100.0) if total_amt > 0 else 0.0, 2),
+                    "medium_pct": round((r2_net / total_amt * 100.0) if total_amt > 0 else 0.0, 2),
+                    "large_pct": round((r1_net / total_amt * 100.0) if total_amt > 0 else 0.0, 2),
+                    "super_pct": round((r0_net / total_amt * 100.0) if total_amt > 0 else 0.0, 2),
+                    "close": round(_safe_float(item.get("trade")), 2),
+                    "change_pct": round(_safe_float(item.get("changeratio")) * 100.0, 2),
+                }
+            )
+        return rows
+
+    # Try Eastmoney daily once, fall back immediately to real Sina Finance 20-day capital flow
+    daily_source = ""
     try:
         daily = await _day()
+        if daily:
+            daily_source = "eastmoney_fflow"
     except Exception:
         daily = []
-    await asyncio.sleep(0.15)
+    if not daily:
+        try:
+            daily = await _day_sina()
+            if daily:
+                daily_source = "sina_moneyflow"
+        except Exception:
+            daily = []
+
+    await asyncio.sleep(0.12)
     try:
         intraday = await _intra()
     except Exception:
         intraday = []
 
-    latest = daily[-1] if daily else {}
-    net_5d = round(sum(x["main_net"] for x in daily[-5:]), 2) if daily else 0.0
-    net_20d = round(sum(x["main_net"] for x in daily), 2) if daily else 0.0
+    latest = daily[-1] if daily else (intraday[-1] if intraday else {})
+    net_5d = round(sum(x["main_net"] for x in daily[-5:]), 2) if daily else (latest.get("main_net", 0.0) if latest else 0.0)
+    net_20d = round(sum(x["main_net"] for x in daily), 2) if daily else (latest.get("main_net", 0.0) if latest else 0.0)
     inflow_days = sum(1 for x in daily if x["main_net"] > 0)
 
     out = {
         "supported": True,
         "symbol": symbol.upper(),
+        "source": daily_source or ("eastmoney_intraday_only" if intraday else "unavailable"),
+        "formula_note": "主力净流入 = 超大单 + 大单（东财与新浪分单统计口径存在差异，已显式标注实际数据源）",
         "unit": "万元",
         "daily": daily,
         "intraday": intraday,
         "summary": {
-            "latest_date": latest.get("date", ""),
+            "latest_date": latest.get("date") or ("今日分时" if intraday else ""),
             "today_main_net": latest.get("main_net", 0.0),
             "today_main_pct": latest.get("main_pct", 0.0),
             "today_super_net": latest.get("super_net", 0.0),
@@ -1054,7 +1155,8 @@ async def fetch_capital_flow(symbol: str, days: int = 20) -> Dict[str, Any]:
             "inflow_days_20d": inflow_days,
         },
     }
-    return _cache_set(cache_key, out, ttl=45.0)
+    ttl = 60.0 if daily else 5.0
+    return _cache_set(cache_key, out, ttl=ttl)
 
 
 # ==================== REAL BENCHMARK & SECTOR COMPARISON ====================

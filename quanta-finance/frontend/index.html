@@ -159,6 +159,23 @@
     .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .btn-primary:hover { opacity: .9; color: #fff; border-color: var(--accent); }
     .btn-sm { height: 26px; padding: 0 9px; font-size: 11px; }
+    .btn-fusion-hero {
+      height: 32px; padding: 0 12px; border-radius: 7px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(59, 130, 246, 0.08));
+      border: 1px solid rgba(59, 130, 246, 0.48);
+      color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      transition: background .15s, border-color .15s, transform .15s;
+    }
+    .btn-fusion-hero:hover {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.26), rgba(59, 130, 246, 0.14));
+      border-color: var(--accent);
+    }
+    .btn-fusion-hero svg { width: 14px; height: 14px; display: block; flex-shrink: 0; }
+    .btn-fusion-hero .hero-csi-pill {
+      padding: 1px 6px; border-radius: 5px; font-size: 11px;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    }
 
     /* 主工作台布局 */
     .workspace {
@@ -461,6 +478,12 @@
       padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 600;
       background: var(--down-bg); color: var(--down);
     }
+    .llm-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 600;
+      background: var(--accent-bg); color: var(--accent);
+      border: 1px solid rgba(59, 130, 246, 0.24);
+    }
     .fusion-formula-box {
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
       padding: 14px 16px; margin-bottom: 14px;
@@ -478,7 +501,7 @@
       display: flex; flex-direction: column; gap: 3px;
     }
     .formula-row .fk { font-size: 11px; color: var(--text-3); }
-    .formula-row .fv { font-size: 12px; color: var(--text); word-break: break-all; }
+    .formula-row .fv { font-size: 12px; color: var(--text); overflow-wrap: anywhere; line-height: 1.45; }
     .debate-grid {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px;
     }
@@ -510,7 +533,7 @@
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
       overflow: hidden;
     }
-    .evidence-scroll { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+    .evidence-scroll { overflow-x: auto; max-height: 360px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .evidence-table { width: 100%; border-collapse: collapse; font-size: 12px; }
     .evidence-table th, .evidence-table td {
       padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--border);
@@ -527,6 +550,53 @@
     .dir-pill.bull { background: var(--up-bg); color: var(--up); }
     .dir-pill.bear { background: var(--down-bg); color: var(--down); }
     .dir-pill.neut { background: var(--panel-2); color: var(--text-2); }
+
+    /* Step 4: 5档 CSI 情绪刻度条、路径二控制滑块与二轮反驳框 */
+    .csi-gauge-wrap {
+      margin: 10px 0 12px; padding: 10px 12px; border-radius: 9px;
+      background: var(--panel-2); border: 1px solid var(--border);
+    }
+    .csi-gauge-top {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      margin-bottom: 8px; flex-wrap: wrap;
+    }
+    .csi-gauge-track {
+      position: relative; height: 10px; border-radius: 99px;
+      display: grid; grid-template-columns: 25fr 20fr 10fr 20fr 25fr;
+      overflow: visible; gap: 2px;
+    }
+    .csi-seg { height: 100%; border-radius: 2px; opacity: 0.85; }
+    .csi-seg:first-child { border-radius: 99px 2px 2px 99px; }
+    .csi-seg:last-child { border-radius: 2px 99px 99px 2px; }
+    .csi-seg.s1 { background: #10B981; }
+    .csi-seg.s2 { background: #34D399; opacity: 0.55; }
+    .csi-seg.s3 { background: #64748B; opacity: 0.55; }
+    .csi-seg.s4 { background: #F87171; opacity: 0.65; }
+    .csi-seg.s5 { background: #EF4444; }
+    .csi-needle {
+      position: absolute; top: -4px; width: 3px; height: 18px;
+      background: var(--text); border-radius: 2px;
+      box-shadow: 0 0 0 2px var(--panel);
+      transform: translateX(-50%); transition: left .25s ease;
+    }
+    .csi-gauge-labels {
+      display: grid; grid-template-columns: 25fr 20fr 10fr 20fr 25fr;
+      font-size: 10px; color: var(--text-3); text-align: center; margin-top: 6px;
+    }
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px 12px; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px;
+      background: var(--panel-2); border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2);
+    }
+    .ctrl-slider-wrap { display: inline-flex; align-items: center; gap: 8px; }
+    .ctrl-slider-wrap input[type="range"] { width: 96px; accent-color: var(--accent); cursor: pointer; }
+    .ctrl-deltas { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rebuttal-box {
+      margin-top: auto; padding: 9px 11px; border-radius: 8px;
+      background: var(--panel-2); border-left: 2.5px solid var(--accent);
+      font-size: 11.5px; color: var(--text-2); line-height: 1.55;
+    }
+    .rebuttal-box b { color: var(--text); display: block; margin-bottom: 3px; font-size: 11px; }
 
     /* 移动端垂直多模态事件关联流 */
     .m-graph-flow { display: none; flex-direction: column; gap: 10px; margin-top: 4px; }
@@ -582,14 +652,29 @@
     @media (max-width: 1023px) {
       .workspace { display: block; padding-bottom: 68px; }
       .sidebar { display: none; }
-      .main-stage { padding: 14px 14px 24px; }
+      .main-stage { padding: 16px 18px 26px; }
       .metrics-grid, .intel-summary-strip { grid-template-columns: repeat(2, 1fr); }
-      .book-grid, .sub-chart-grid, .debate-grid, .formula-grid { grid-template-columns: 1fr; }
+      .book-grid, .sub-chart-grid, .formula-grid { grid-template-columns: 1fr; }
+      .debate-grid { grid-template-columns: repeat(2, 1fr); }
+      .debate-card.judge-card { grid-column: 1 / -1; }
       .hero-price { font-size: 30px; }
       .chart-box { height: 472px; }
       .hide-sm { display: none; }
     }
     @media (max-width: 680px) {
+      .main-stage { padding: 12px 12px 24px; }
+      .debate-grid { grid-template-columns: 1fr; }
+      .debate-card.judge-card { grid-column: auto; }
+      .metric-card { padding: 10px 11px; }
+      .m-val { font-size: 13.5px; line-height: 1.3; }
+      .m-sub { font-size: 10.5px; line-height: 1.35; }
+      .btn-fusion-hero { max-width: 100%; font-size: 11.5px; padding: 0 10px; }
+      .fusion-select { max-width: 100%; }
+      .leak-badge, .llm-badge { max-width: 100%; white-space: normal; line-height: 1.35; }
+      .fusion-spotlight { padding: 11px 12px; gap: 8px; }
+      .fs-spot-cta { width: 100%; justify-content: center; }
+      .csi-gauge-labels { font-size: 9.5px; }
+      .csi-gauge-labels .csi-num { display: none; }
       .panel-title {
         flex-direction: column;
         align-items: flex-start;
@@ -685,7 +770,18 @@
           </div>
           <div id="heroSub" class="hero-sub mono">正在加载实时行情...</div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button id="heroFusionBtn" class="btn-fusion-hero" title="一键直达场内外多模态研判看板">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="6" cy="6" r="2.5"></circle>
+              <circle cx="18" cy="6" r="2.5"></circle>
+              <circle cx="12" cy="18" r="2.5"></circle>
+              <path d="M8.2 7.2L10.6 15.8M15.8 7.2L13.4 15.8M8.5 6h7"></path>
+            </svg>
+            <span>多模态研判</span>
+            <span id="heroFusionCsi" class="hero-csi-pill mono">CSI --</span>
+            <span>↗</span>
+          </button>
           <button id="watchBtn" class="btn">+ 加入自选</button>
           <button id="refreshBtn" class="btn">刷新行情</button>
         </div>
@@ -753,8 +849,8 @@
 
       <!-- 投资者核心分析标签页 -->
       <div class="detail-tabs" id="detailTabs">
-        <div class="detail-tab tab-featured" data-tab="fusion">多模态研判 <span id="fusionTabCsi" class="tab-dot mono">--</span></div>
-        <div class="detail-tab active" data-tab="fundflow">资金流向</div>
+        <div class="detail-tab tab-featured active" data-tab="fusion">多模态研判 <span id="fusionTabCsi" class="tab-dot mono">--</span></div>
+        <div class="detail-tab" data-tab="fundflow">资金流向</div>
         <div class="detail-tab" data-tab="compare">大盘/板块对比</div>
         <div class="detail-tab" data-tab="intel">资讯舆情 <span id="intelTabCount" class="tab-dot mono">0</span></div>
         <div class="detail-tab" data-tab="hotspots">7×24快讯</div>
@@ -765,7 +861,7 @@
       </div>
 
       <!-- 1. 主力与分单资金流向 -->
-      <div id="tab-fundflow" class="tab-panel active">
+      <div id="tab-fundflow" class="tab-panel">
         <div class="metrics-grid" id="fundflowCards">
           <div class="metric-card"><div class="m-label">今日主力净流入</div><div class="m-val mono" id="ffMain">--</div><div class="m-sub mono" id="ffMainSub">--</div></div>
           <div class="metric-card"><div class="m-label">超大单净流入</div><div class="m-val mono" id="ffSuper">--</div><div class="m-sub mono" id="ffSuperSub">机构大资金动向</div></div>
@@ -808,7 +904,7 @@
       </div>
 
       <!-- 2.5 场内外多模态对齐与融合研判 -->
-      <div id="tab-fusion" class="tab-panel">
+      <div id="tab-fusion" class="tab-panel active">
         <div class="fusion-toolbar">
           <div class="fusion-controls">
             <span>决策基准日</span>
@@ -820,6 +916,7 @@
               <button class="seg-btn" data-days="30">30天</button>
             </div>
             <span id="fusionLeakBadge" class="leak-badge">时间对齐核验中...</span>
+            <span id="fusionLlmBadge" class="llm-badge mono" style="display:none;"></span>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="fusionRefreshBtn" class="btn btn-sm">重新研判</button>
@@ -830,22 +927,22 @@
 
         <div class="metrics-grid" style="margin-bottom:14px;">
           <div class="metric-card">
-            <div class="m-label">综合情绪指数 (CSI)</div>
+            <div class="m-label">综合上涨概率 / CSI</div>
             <div class="m-val mono" id="fsCsi">--</div>
             <div class="m-sub" id="fsQuadrant">--</div>
           </div>
           <div class="metric-card">
-            <div class="m-label">场外资讯量化 (S_ext)</div>
+            <div class="m-label">场外文本向量 (S / I / D)</div>
             <div class="m-val mono" id="fsSext">--</div>
             <div class="m-sub mono" id="fsOffSub">--</div>
           </div>
           <div class="metric-card">
-            <div class="m-label">场内路径上涨占比 (P_up)</div>
+            <div class="m-label">波动率门控 (vol_gate)</div>
             <div class="m-val mono" id="fsPup">--</div>
             <div class="m-sub mono" id="fsOnSub">--</div>
           </div>
           <div class="metric-card">
-            <div class="m-label">10日价格风险区间 (q05–q95)</div>
+            <div class="m-label">10日风险区间 (q05–q95)</div>
             <div class="m-val mono" id="fsRange">--</div>
             <div class="m-sub mono" id="fsMedian">--</div>
           </div>
@@ -853,8 +950,8 @@
 
         <div class="echart-card" style="margin-bottom:14px;">
           <div class="panel-title">
-            <span>新闻—盘面异动时间关联图</span>
-            <span style="font-size:11px;color:var(--text-3);">左：时间对齐真实资讯 → 中：传导机制 → 右：真实盘面异动/收盘 · 点击新闻节点可打开原文</span>
+            <span>新闻—盘面 2σ 异动时间关联图</span>
+            <span style="font-size:11px;color:var(--text-3);">左：时间对齐真实资讯 → 中：传导机制 → 右：真实盘面 2σ 异动/收盘 · 点击新闻可溯源</span>
           </div>
           <div id="fusionGraphChart" class="echart-box" style="height:360px;"></div>
           <div id="fusionGraphMobile" class="m-graph-flow"></div>
@@ -864,24 +961,53 @@
         <div class="sub-chart-grid" style="margin-bottom:14px;">
           <div class="echart-card">
             <div class="panel-title">
-              <span>历史走势与 10 日价格分位区间（q05–q95）</span>
-              <span class="mono" style="font-size:11px;color:var(--text-3);">K=16 历史收益分布路径</span>
+              <span>无新闻基线 vs 新闻控制 · 10日路径对照</span>
+              <span class="mono" style="font-size:11px;color:var(--text-3);">同历史同种子对照（K=16）</span>
             </div>
-            <div id="fusionFanChart" class="echart-box" style="height:290px;"></div>
-            <div id="fsFanNote" style="font-size:11px;color:var(--text-3);margin-top:6px;">--</div>
+            <div class="ctrl-bar">
+              <div class="ctrl-slider-wrap">
+                <span>控制强度 λ</span>
+                <input id="fusionLambdaSlider" type="range" min="0" max="0.50" step="0.05" value="0.35" />
+                <b id="fusionLambdaVal" class="mono" style="color:var(--text);">0.35</b>
+              </div>
+              <div class="ctrl-deltas mono" id="fsCtrlDeltas"></div>
+            </div>
+            <div id="fusionFanChart" class="echart-box" style="height:265px;"></div>
+            <div id="fsFanNote" style="font-size:11px;color:var(--text-3);margin-top:6px;line-height:1.45;">--</div>
           </div>
 
           <div class="fusion-formula-box" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <div class="formula-head">
-                <div style="font-size:13px;font-weight:600;">场内外信号融合演算与共振判定</div>
+                <div style="font-size:13px;font-weight:600;">路径一：波动率门控融合与 CSI 刻度</div>
                 <span id="fsAlignmentSummary" class="mono" style="font-size:11px;color:var(--text-3);">--</span>
               </div>
+              <div class="csi-gauge-wrap">
+                <div class="csi-gauge-top">
+                  <span style="font-size:11.5px;color:var(--text-2);">综合情绪刻度（CSI = 100 × P_fusion）</span>
+                  <span id="fsGaugeReadout" class="mono" style="font-size:12px;font-weight:700;">--</span>
+                </div>
+                <div class="csi-gauge-track">
+                  <div class="csi-seg s1"></div>
+                  <div class="csi-seg s2"></div>
+                  <div class="csi-seg s3"></div>
+                  <div class="csi-seg s4"></div>
+                  <div class="csi-seg s5"></div>
+                  <div id="fsCsiNeedle" class="csi-needle" style="left:50%;"></div>
+                </div>
+                <div class="csi-gauge-labels">
+                  <span>极弱<span class="csi-num"> 0–25</span></span>
+                  <span>偏空<span class="csi-num"> 25–45</span></span>
+                  <span>中性</span>
+                  <span>偏多<span class="csi-num"> 55–75</span></span>
+                  <span>强多<span class="csi-num"> 75–100</span></span>
+                </div>
+              </div>
               <div class="formula-grid" id="fusionFormulaGrid" style="grid-template-columns:1fr;">
-                <div class="formula-row"><span class="fk">场内盘面信号 z_in</span><span class="fv mono" id="fsExprIn">--</span></div>
-                <div class="formula-row"><span class="fk">场外新闻情绪 z_ext</span><span class="fv mono" id="fsExprExt">--</span></div>
-                <div class="formula-row"><span class="fk">多空分歧风险扣减</span><span class="fv mono" id="fsExprRisk">--</span></div>
-                <div class="formula-row"><span class="fk">融合得分与 CSI 指数</span><span class="fv mono" id="fsExprTotal">--</span></div>
+                <div class="formula-row"><span class="fk">场内盘面信号 Z_in</span><span class="fv mono" id="fsExprIn">--</span></div>
+                <div class="formula-row"><span class="fk">场外新闻情绪 Z_ext</span><span class="fv mono" id="fsExprExt">--</span></div>
+                <div class="formula-row"><span class="fk">波动率门控 vol_gate（高波动更保守）</span><span class="fv mono" id="fsExprRisk">--</span></div>
+                <div class="formula-row"><span class="fk">融合上涨概率与 CSI 指数</span><span class="fv mono" id="fsExprTotal">--</span></div>
               </div>
             </div>
             <div id="fsAdviceLine" style="margin-top:10px;padding-top:9px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-2);line-height:1.6;">--</div>
@@ -890,15 +1016,17 @@
 
         <div class="debate-grid">
           <div class="debate-card bull-card">
-            <div class="debate-title"><span class="up">多头视角 · 证据支撑</span><span class="mono" style="font-size:11px;color:var(--text-3);">Bull</span></div>
+            <div class="debate-title"><span class="up">多头分析师 · 两轮辩论</span><span class="mono" style="font-size:11px;color:var(--text-3);">Bull</span></div>
             <ul class="debate-list" id="fsBullList"></ul>
+            <div class="rebuttal-box"><b>第二轮 · 回应空头质询</b><span id="fsBullR2">--</span></div>
           </div>
           <div class="debate-card bear-card">
-            <div class="debate-title"><span class="down">空头视角 · 风险提示</span><span class="mono" style="font-size:11px;color:var(--text-3);">Bear</span></div>
+            <div class="debate-title"><span class="down">空头分析师 · 两轮辩论</span><span class="mono" style="font-size:11px;color:var(--text-3);">Bear</span></div>
             <ul class="debate-list" id="fsBearList"></ul>
+            <div class="rebuttal-box"><b>第二轮 · 反驳多头论据</b><span id="fsBearR2">--</span></div>
           </div>
           <div class="debate-card judge-card">
-            <div class="debate-title"><span>风控裁决 · 综合权重</span><span id="fsJudgeConf" class="mono" style="font-size:11px;color:var(--accent);">--</span></div>
+            <div class="debate-title"><span>风控裁判 · 证据核验与终审</span><span id="fsJudgeConf" class="mono" style="font-size:11px;color:var(--accent);">--</span></div>
             <div id="fsJudgeSummary" style="font-size:12px;color:var(--text-2);line-height:1.6;">--</div>
             <div>
               <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;" class="mono">
@@ -928,8 +1056,8 @@
                   <th>来源</th>
                   <th>事件类型</th>
                   <th>方向</th>
-                  <th>情绪分</th>
-                  <th>权重</th>
+                  <th>极性分</th>
+                  <th>强度/半衰</th>
                   <th>原文证据与链接</th>
                 </tr>
               </thead>
@@ -1022,7 +1150,7 @@
             <div id="orderBookList"></div>
           </div>
           <div class="panel-card">
-            <div class="panel-title"><span>逐笔成交</span><span class="mono" style="color:var(--text-3)">最新</span></div>
+            <div class="panel-title"><span id="tradesTitle">逐笔成交</span><span id="tradesSub" class="mono" style="color:var(--text-3)">最新</span></div>
             <div id="tradesList"></div>
           </div>
         </div>
@@ -1113,20 +1241,30 @@
       subIndicator: "MACD",
       comparePeriod: "3M",
       category: "CN",
-      activeTab: "fundflow",
+      activeTab: "fusion",
       quote: null,
       fundflow: null,
       compare: null,
       fusion: null,
       fusionAnchor: "",
       fusionLookback: 14,
+      fusionLambda: 0.35,
       watchlist: JSON.parse(localStorage.getItem("quanta_watchlist") || '["SZ300750","SH688981","SZ002594","SH600519"]'),
       intelQuery: "300750",
       intelSource: "all",
       intelSort: "relevance",
       intelAllItems: [],
+      intelLoadedQuery: "",
       hotspotsLoaded: false,
+      allMarketItems: [],
+      marketBySym: {},
+      marketCacheTs: 0,
+      quoteCache: {},
     };
+
+    const reqSeq = { quote: 0, fusion: 0, fundflow: 0, compare: 0, intel: 0 };
+    let fusionDebounceTimer = null;
+    let llmUpgradeTimer = null;
 
     const charts = {
       main: null,
@@ -1229,6 +1367,11 @@
         if (!state.compare || state.compare.symbol !== state.symbol) loadCompare(state.symbol, state.comparePeriod);
         else setTimeout(() => charts.compare?.resize(), 30);
       }
+      if (tabName === "intel") {
+        const isAShare = /^(SH|SZ|BJ)\d{6}$/i.test(state.symbol);
+        const qVal = isAShare ? state.symbol.slice(2) : (state.quote?.name || state.symbol);
+        if (state.intelLoadedQuery !== qVal) loadIntel(qVal, false);
+      }
       if (tabName === "fusion") {
         if (!state.fusion || state.fusion.meta?.symbol !== state.symbol) {
           loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, false);
@@ -1243,26 +1386,58 @@
     async function loadQuote(symbol = state.symbol, period = state.period, syncAux = true) {
       state.symbol = symbol;
       state.period = period;
+      const mySeq = ++reqSeq.quote;
+
+      // 0ms 即时视觉响应：立刻高亮左侧行 + 用侧边栏已有实时价或前端缓存先刷新头部与图表
+      highlightActiveRow();
+      const cacheKey = `${symbol}:${period}`;
+      const cachedQuote = state.quoteCache[cacheKey];
+      const quickInfo = state.marketBySym[symbol];
+      if (cachedQuote) {
+        state.quote = cachedQuote;
+        renderQuote(cachedQuote);
+        renderMainEChart();
+      } else if (quickInfo) {
+        $("heroName").textContent = quickInfo.name;
+        $("heroSymBadge").textContent = `${quickInfo.symbol} · ${quickInfo.exchange || quickInfo.market || ""}`;
+        $("heroSectorBadge").textContent = quickInfo.sector || "--";
+        renderHeroPrice(quickInfo.price, quickInfo.change, quickInfo.change_pct, "正在同步最新K线与量化指标...");
+      }
+
+      if (syncAux) {
+        const displayName = quickInfo?.name || symbol;
+        state.fusion = null;
+        state.fusionAnchor = "";
+        state.fundflow = null;
+        state.compare = null;
+        resetFusionUI(symbol, displayName);
+        resetFundflowUI(symbol, displayName);
+
+        const isAShare = /^(SH|SZ|BJ)\d{6}$/i.test(symbol);
+        const qVal = isAShare ? symbol.slice(2) : (quickInfo?.name || symbol);
+        state.intelQuery = qVal;
+        $("intelQueryInput").value = qVal;
+
+        clearTimeout(fusionDebounceTimer);
+        fusionDebounceTimer = setTimeout(() => {
+          if (state.symbol === symbol) loadFusion(symbol, "", state.fusionLookback, false);
+        }, 80);
+
+        if (state.activeTab === "fundflow") loadFundflow(symbol);
+        if (state.activeTab === "compare") loadCompare(symbol, state.comparePeriod);
+        if (state.activeTab === "intel") loadIntel(qVal, false);
+      }
+
       try {
         const data = await apiGet(`/api/quote/${encodeURIComponent(symbol)}?period=${period}`);
+        if (mySeq !== reqSeq.quote) return; // 已被更新的点击覆盖，丢弃旧响应
+        state.quoteCache[cacheKey] = data;
         state.quote = data;
         renderQuote(data);
         renderMainEChart();
         highlightActiveRow();
-
-        if (syncAux) {
-          const isAShare = /^(SH|SZ|BJ)\d{6}$/i.test(data.symbol);
-          const qVal = isAShare ? data.symbol.slice(2) : (data.name || data.symbol);
-          state.intelQuery = qVal;
-          $("intelQueryInput").value = qVal;
-          loadIntel(qVal, false);
-          loadFundflow(data.symbol);
-          state.fusionAnchor = "";
-          loadFusion(data.symbol, "", state.fusionLookback, false);
-          if (state.activeTab === "compare") loadCompare(data.symbol, state.comparePeriod);
-          else state.compare = null;
-        }
       } catch (err) {
+        if (mySeq !== reqSeq.quote) return;
         $("heroSub").textContent = "行情暂未加载，请稍后刷新重试";
       }
     }
@@ -1282,7 +1457,10 @@
       $("heroName").textContent = q.name;
       $("heroSymBadge").textContent = `${q.symbol} · ${q.exchange}`;
       $("heroSectorBadge").textContent = q.sector;
-      renderHeroPrice(q.price, q.change, q.change_pct, `货币: ${q.currency} · 更新于 ${q.updated_at}`);
+      const timeLabel = q.market_time && q.market_time !== "--"
+        ? `行情时间 ${q.market_time} · 抓取 ${q.fetched_at ? q.fetched_at.slice(11) : ""}`
+        : `刷新于 ${q.updated_at}`;
+      renderHeroPrice(q.price, q.change, q.change_pct, `货币: ${q.currency} · ${timeLabel}`);
 
       const inWatch = state.watchlist.includes(q.symbol);
       $("watchBtn").textContent = inWatch ? "★ 已自选" : "+ 加入自选";
@@ -1307,6 +1485,7 @@
       if (surgeCnt > 0) chips.push(`<span class="q-chip warn">异常放量 ${surgeCnt} 次</span>`);
       anomBox.innerHTML = chips.join("");
 
+      const rangeLabel = (q.week52_bars_used && q.week52_bars_used < 220) ? `区间高低 (${q.week52_bars_used}日)` : "52周区间";
       const overview = [
         ["今开", Number(q.open).toFixed(2)],
         ["昨收", Number(q.prev_close).toFixed(2)],
@@ -1315,7 +1494,7 @@
         ["成交量", fmtVol(q.volume) + (q.market === "CN" ? "手" : "")],
         ["成交额", fmtVol(q.amount)],
         ["换手率", q.turnover_rate || "--"],
-        ["52周区间", `${q.week52_low} - ${q.week52_high}`]
+        [rangeLabel, `${q.week52_low} - ${q.week52_high}`]
       ];
       $("overviewGrid").innerHTML = overview.map(([k, v]) => `
         <div class="metric-card"><div class="m-label">${k}</div><div class="m-val mono">${v}</div></div>
@@ -1336,6 +1515,10 @@
         <div class="metric-card"><div class="m-label">${k}</div><div class="m-val mono">${v}</div></div>
       `).join("");
 
+      if ($("tradesTitle")) {
+        $("tradesTitle").textContent = q.trades_is_inferred ? "分钟线推算成交" : "逐笔成交";
+        $("tradesSub").textContent = q.trades_is_inferred ? "非原始逐笔·按分钟线推算" : "最新实盘明细";
+      }
       const hasBook = (q.order_book?.asks?.length || 0) > 0 || (q.order_book?.bids?.length || 0) > 0;
       if (hasBook) {
         const rCls = q.order_book.bid_ratio >= 0 ? "up" : "down";
@@ -1718,26 +1901,55 @@
 
     // ==================== 2. 主力与分单资金流向 ====================
 
+    function resetFundflowUI(symbol, name = "") {
+      const label = name && name !== symbol ? `${name} (${symbol})` : symbol;
+      $("ffMain").textContent = "加载中...";
+      $("ffMain").className = "m-val mono";
+      $("ffMainSub").textContent = `正在获取 ${label} 实时资金流向...`;
+      $("ffSuper").textContent = "--";
+      $("ffSuper").className = "m-val mono";
+      $("ffLarge").textContent = "--";
+      $("ffLarge").className = "m-val mono";
+      $("ff5d").textContent = "--";
+      $("ff5d").className = "m-val mono";
+      $("ff20dSub").textContent = "--";
+      $("ffDateRange").textContent = label;
+      charts.ffDay?.clear();
+      charts.ffIntra?.clear();
+    }
+
     async function loadFundflow(symbol = state.symbol) {
+      const mySeq = ++reqSeq.fundflow;
+      const quickName = state.marketBySym[symbol]?.name || state.quote?.name || symbol;
+      resetFundflowUI(symbol, quickName);
       try {
         const data = await apiGet(`/api/fundflow/${encodeURIComponent(symbol)}?days=20`);
+        if (mySeq !== reqSeq.fundflow || state.symbol !== symbol) return;
         state.fundflow = data;
         renderFundflow(data);
       } catch (err) {
+        if (mySeq !== reqSeq.fundflow) return;
         $("ffMain").textContent = "--";
+        $("ffMainSub").textContent = "资金流向暂未加载，请稍后重试";
       }
     }
 
     function renderFundflow(data) {
       const C = themeColors();
+      const sym = data?.symbol || state.symbol;
+      const symName = state.marketBySym[sym]?.name || state.quote?.name || sym;
       if (!data || !data.supported || (!data.daily.length && !data.intraday.length)) {
         $("ffMain").textContent = "仅支持A股";
         $("ffMain").className = "m-val mono";
-        $("ffMainSub").textContent = "请选择沪深A股标的查看资金流向";
+        $("ffMainSub").textContent = `${symName} (${sym}) 非沪深A股，暂无沪深分单资金流向`;
         $("ffSuper").textContent = "--";
+        $("ffSuper").className = "m-val mono";
         $("ffLarge").textContent = "--";
+        $("ffLarge").className = "m-val mono";
         $("ff5d").textContent = "--";
-        $("ff20dSub").textContent = "--";
+        $("ff5d").className = "m-val mono";
+        $("ff20dSub").textContent = "请选择沪深A股标的查看主力与分单资金";
+        $("ffDateRange").textContent = `${symName} (${sym})`;
         charts.ffDay?.clear();
         charts.ffIntra?.clear();
         return;
@@ -1750,16 +1962,19 @@
         el.className = `m-val mono ${Number(v) >= 0 ? "up" : "down"}`;
       };
       setVal("ffMain", s.today_main_net);
-      $("ffMainSub").textContent = `净占比 ${Number(s.today_main_pct || 0) >= 0 ? "+" : ""}${Number(s.today_main_pct || 0).toFixed(2)}% · ${s.latest_date || ""}`;
+      $("ffMainSub").textContent = `${symName} · 净占比 ${Number(s.today_main_pct || 0) >= 0 ? "+" : ""}${Number(s.today_main_pct || 0).toFixed(2)}% · ${s.latest_date || ""}`;
       setVal("ffSuper", s.today_super_net);
       setVal("ffLarge", s.today_large_net);
       setVal("ff5d", s.net_5d);
-      $("ff20dSub").textContent = `近20日累计 ${fmtMoneyWan(s.net_20d)}（净流入 ${s.inflow_days_20d}/${data.daily.length} 天）`;
+      $("ff20dSub").textContent = data.daily.length
+        ? `近20日累计 ${fmtMoneyWan(s.net_20d)}（净流入 ${s.inflow_days_20d}/${data.daily.length} 天）`
+        : "实时分时资金流（日级历史暂缺）";
 
       const daily = data.daily || [];
+      const ffSrcLabel = data.source === "sina_moneyflow" ? "新浪资金口径" : (data.source === "eastmoney_fflow" ? "东财资金口径" : "");
+      const c1 = ensureChart("ffDay", "fundflowDayChart");
       if (daily.length) {
-        $("ffDateRange").textContent = `${daily[0].date} ~ ${daily[daily.length - 1].date}`;
-        const c1 = ensureChart("ffDay", "fundflowDayChart");
+        $("ffDateRange").textContent = `${symName} · ${daily[0].date} ~ ${daily[daily.length - 1].date}${ffSrcLabel ? " · " + ffSrcLabel : ""}`;
         c1?.setOption({
           tooltip: {
             trigger: "axis",
@@ -1781,6 +1996,9 @@
             { name: "小单", type: "line", symbol: "none", data: daily.map(d => d.small_net), lineStyle: { width: 1.2, color: C.purple, type: "dashed" } },
           ],
         }, true);
+      } else {
+        $("ffDateRange").textContent = `${symName} · 日级历史暂未返回`;
+        c1?.clear();
       }
 
       const intra = data.intraday || [];
@@ -1818,6 +2036,8 @@
             { name: "20日主力累计净流入", type: "line", symbol: "none", data: cumMain, lineStyle: { width: 2, color: C.up }, areaStyle: { color: "rgba(242,73,87,0.12)" } },
           ],
         }, true);
+      } else {
+        c2?.clear();
       }
     }
 
@@ -1825,11 +2045,16 @@
 
     async function loadCompare(symbol = state.symbol, period = state.comparePeriod) {
       state.comparePeriod = period;
+      const mySeq = ++reqSeq.compare;
+      $("cmpBenchLabel").textContent = `正在加载 ${state.marketBySym[symbol]?.name || symbol} 基准对比...`;
+      charts.compare?.clear();
       try {
         const data = await apiGet(`/api/compare/${encodeURIComponent(symbol)}?period=${period}`);
+        if (mySeq !== reqSeq.compare || state.symbol !== symbol) return;
         state.compare = data;
         renderCompare(data);
       } catch (err) {
+        if (mySeq !== reqSeq.compare) return;
         $("cmpStockRet").textContent = "--";
       }
     }
@@ -1894,25 +2119,121 @@
 
     // ==================== 3.5 多模态时间对齐与融合研判 ====================
 
-    async function loadFusion(symbol = state.symbol, anchor = state.fusionAnchor, lookback = state.fusionLookback, refresh = false) {
+    function resetFusionUI(symbol, name = "") {
+      const label = name && name !== symbol ? `${name} (${symbol})` : symbol;
+      $("fusionLeakBadge").textContent = `正在为 ${label} 对齐真实行情与场外资讯...`;
+      const llmBadge = $("fusionLlmBadge");
+      if (llmBadge) { llmBadge.style.display = "none"; llmBadge.textContent = ""; }
+      $("fusionTabCsi").textContent = "CSI --";
+      $("heroFusionCsi").textContent = "研判中...";
+      $("heroFusionCsi").className = "hero-csi-pill mono";
+      $("spotCsi").textContent = "CSI --";
+      $("spotCsi").className = "fs-spot-csi mono";
+      $("spotQuad").textContent = `正在加载 ${label} 场内外多模态综合研判...`;
+      $("spotMeta").textContent = "正在同步真实历史K线与对齐场外资讯";
+      $("fsCsi").textContent = "--";
+      $("fsCsi").className = "m-val mono";
+      $("fsQuadrant").textContent = `${label} · 研判加载中`;
+      $("fsSext").textContent = "--";
+      $("fsSext").className = "m-val mono";
+      $("fsOffSub").textContent = "--";
+      $("fsPup").textContent = "--";
+      $("fsPup").className = "m-val mono";
+      $("fsOnSub").textContent = "--";
+      $("fsRange").textContent = "--";
+      $("fsMedian").textContent = "--";
+      $("fsGaugeReadout").textContent = `${label} · 计算中...`;
+      $("fsAlignmentSummary").textContent = `正在同步 ${label} 真实时间对齐窗口...`;
+      $("fsExprIn").textContent = "--";
+      $("fsExprExt").textContent = "--";
+      $("fsExprRisk").textContent = "--";
+      $("fsExprTotal").textContent = "--";
+      $("fsAdviceLine").textContent = `正在为 ${label} 计算波动率门控融合结果...`;
+      $("fsCtrlDeltas").innerHTML = "";
+      $("fsGraphNote").textContent = `正在构建 ${label} 新闻—盘面 2σ 异动关联图...`;
+      const mobileGraphEl = $("fusionGraphMobile");
+      if (mobileGraphEl) mobileGraphEl.innerHTML = `<div class="loading-box" style="padding:18px;">正在加载 ${escHtml(label)} 真实时间关联图...</div>`;
+      charts.fusionGraph?.clear();
+      charts.fusionFan?.clear();
+      $("fsBullList").innerHTML = `<li>正在加载 ${escHtml(label)} 多头真实证据...</li>`;
+      $("fsBullR2").textContent = "--";
+      $("fsBearList").innerHTML = `<li>正在加载 ${escHtml(label)} 空头真实证据...</li>`;
+      $("fsBearR2").textContent = "--";
+      $("fsJudgeConf").textContent = "置信度: --";
+      $("fsJudgeSummary").textContent = `正在汇总 ${label} 共享证据库...`;
+      $("fsJudgeTriggers").innerHTML = "";
+      $("fsEvidenceMeta").textContent = `正在检索 ${label} 已对齐真实证据...`;
+      $("fsEvidenceBody").innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-3);padding:20px;">正在加载 ${escHtml(label)} 时间对齐的场外证据...</td></tr>`;
+    }
+
+    async function loadFusion(symbol = state.symbol, anchor = state.fusionAnchor, lookback = state.fusionLookback, refresh = false, ctrlLambda = state.fusionLambda) {
       state.fusionAnchor = anchor || "";
       state.fusionLookback = lookback || 14;
-      $("fusionLeakBadge").textContent = "正在进行时间对齐与融合计算...";
+      state.fusionLambda = typeof ctrlLambda === "number" ? ctrlLambda : 0.35;
+      const mySeq = ++reqSeq.fusion;
+      const quickName = state.marketBySym[symbol]?.name || state.quote?.name || symbol;
+      if (!state.fusion || state.fusion.meta?.symbol !== symbol) {
+        resetFusionUI(symbol, quickName);
+      } else {
+        $("fusionLeakBadge").textContent = `正在更新 ${quickName} 多模态研判...`;
+        $("heroFusionCsi").textContent = "计算中...";
+      }
       $("fusionRefreshBtn").disabled = true;
+
       try {
-        const qs = new URLSearchParams({ lookback_days: String(state.fusionLookback), refresh: String(!!refresh) });
-        if (state.fusionAnchor) qs.set("anchor", state.fusionAnchor);
-        const data = await apiGet(`/api/fusion/${encodeURIComponent(symbol)}?${qs.toString()}`);
+        // Phase 1: Fast 100% real-data alignment, Path-1 CSI & Path-2 curves (~1s; returns cached LLM immediately if warm)
+        const baseParams = {
+          lookback_days: String(state.fusionLookback),
+          ctrl_lambda: String(state.fusionLambda.toFixed(2)),
+          refresh: String(!!refresh),
+          use_llm: "false",
+        };
+        if (state.fusionAnchor) baseParams.anchor = state.fusionAnchor;
+        const data = await apiGet(`/api/fusion/${encodeURIComponent(symbol)}?${new URLSearchParams(baseParams).toString()}`);
+        if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
         if (data.error) {
           $("fusionLeakBadge").textContent = data.error;
+          $("spotQuad").textContent = data.error;
           return;
         }
         state.fusion = data;
         renderFusion(data);
+
+        // Phase 2: Seamless background upgrade via BUPT AI Gateway (deepseek-v4.1-flash) after 650ms dwell
+        const llmMeta = data.llm_meta || {};
+        clearTimeout(llmUpgradeTimer);
+        if (!llmMeta.enabled && llmMeta.pending) {
+          const llmBadge = $("fusionLlmBadge");
+          if (llmBadge) {
+            llmBadge.style.display = "inline-flex";
+            llmBadge.textContent = `✦ ${llmMeta.model || "deepseek-v4.1-flash"} 深度推演中...`;
+          }
+          llmUpgradeTimer = setTimeout(async () => {
+            if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
+            const llmParams = {
+              lookback_days: String(state.fusionLookback),
+              ctrl_lambda: String(state.fusionLambda.toFixed(2)),
+              refresh: "false",
+              use_llm: "true",
+            };
+            if (state.fusionAnchor) llmParams.anchor = state.fusionAnchor;
+            try {
+              const llmData = await apiGet(`/api/fusion/${encodeURIComponent(symbol)}?${new URLSearchParams(llmParams).toString()}`);
+              if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
+              if (!llmData.error) {
+                state.fusion = llmData;
+                renderFusion(llmData);
+              }
+            } catch {
+              if (mySeq === reqSeq.fusion && llmBadge) llmBadge.style.display = "none";
+            }
+          }, 650);
+        }
       } catch (err) {
+        if (mySeq !== reqSeq.fusion) return;
         $("fusionLeakBadge").textContent = "研判暂未就绪，请稍后重试";
       } finally {
-        $("fusionRefreshBtn").disabled = false;
+        if (mySeq === reqSeq.fusion) $("fusionRefreshBtn").disabled = false;
       }
     }
 
@@ -1922,6 +2243,7 @@
       const off = data.off_market;
       const on = data.on_market;
       const csi = data.fusion;
+      const ctrl = data.control_comparison;
       const debate = data.debate;
       const graph = data.news_market_graph;
 
@@ -1931,43 +2253,66 @@
       sel.innerHTML = dates.map((d, i) => `<option value="${d}">${d}${i === 0 ? "（最新收盘）" : ""}</option>`).join("");
       sel.value = on.anchor_bar_date;
 
-      const leakText = align.leakage_check_passed
-        ? `✓ 无未来信息泄漏 · 对齐 ${align.aligned_count} 条` + (align.excluded_future_count > 0 ? `（已屏蔽 ${align.excluded_future_count} 条未来资讯）` : "")
+      const cutoffShort = (align.news_cutoff_time || align.anchor_time || "").slice(5, 16);
+      const leakText = align.leakage_check_passed && (align.kline_leakage_check_passed !== false)
+        ? `✓ 严守盘前截止(≤${cutoffShort}) · 对齐 ${align.aligned_count} 条` + (align.excluded_future_count > 0 ? `（已排除 ${align.excluded_future_count} 条开盘后/盘后资讯）` : "")
         : "⚠ 时间对齐异常";
       $("fusionLeakBadge").textContent = leakText;
 
+      const llmMeta = data.llm_meta || {};
+      const llmBadge = $("fusionLlmBadge");
+      if (llmBadge) {
+        if (llmMeta.enabled && llmMeta.model) {
+          llmBadge.style.display = "inline-flex";
+          llmBadge.textContent = `✦ AI 研判 · ${llmMeta.model}`;
+          const newTok = Number(llmMeta.new_tokens ?? (llmMeta.cached ? 0 : llmMeta.total_tokens) ?? 0);
+          const tokTip = (!llmMeta.cached && newTok > 0)
+            ? `本次新增调用消耗 ${newTok} tokens`
+            : "已复用缓存（本次新增 0 tokens）";
+          llmBadge.title = `${llmMeta.provider || "BUPT AI Gateway"} · ${tokTip}`;
+        } else {
+          llmBadge.style.display = "none";
+        }
+      }
+
       // 4 KPI Cards & Spotlight Banner
-      const csiTone = csi.quadrant_tone === "up" ? "up" : (csi.quadrant_tone === "down" ? "down" : "");
-      $("fsCsi").textContent = `${csi.csi.toFixed(1)} / 100`;
+      const csiTone = csi.csi_grade_tone === "up" ? "up" : (csi.csi_grade_tone === "down" ? "down" : "");
+      $("fsCsi").textContent = `${csi.p_fusion_pct.toFixed(1)}% · CSI ${csi.csi.toFixed(1)}`;
       $("fsCsi").className = `m-val mono ${csiTone}`;
-      $("fsQuadrant").textContent = csi.quadrant_label;
+      $("fsQuadrant").textContent = `${csi.csi_grade} · ${csi.quadrant_code} ${csi.quadrant_label}`;
 
       $("fusionTabCsi").textContent = `CSI ${csi.csi.toFixed(1)}`;
-      $("spotCsi").textContent = `CSI ${csi.csi.toFixed(1)}`;
+      $("heroFusionCsi").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}`;
+      $("heroFusionCsi").className = `hero-csi-pill mono ${csiTone}`;
+      $("spotCsi").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}`;
       $("spotCsi").className = `fs-spot-csi mono ${csiTone}`;
-      $("spotQuad").textContent = csi.quadrant_label;
-      $("spotMeta").textContent = `✓ 对齐 ${align.aligned_count} 条真实资讯 · S_ext ${off.s_ext >= 0 ? "+" : ""}${off.s_ext.toFixed(2)} · 10日区间 ${on.price_quantiles.q05}–${on.price_quantiles.q95}`;
+      $("spotQuad").textContent = `${csi.quadrant_label}（综合上涨概率 ${csi.p_fusion_pct.toFixed(1)}%）`;
+      const spotLlm = llmMeta.enabled && llmMeta.model ? ` · ✦ ${llmMeta.model}` : "";
+      $("spotMeta").textContent = `✓ 对齐 ${align.aligned_count} 条真实资讯 · vol_gate ${csi.vol_gate.toFixed(2)} · 10日区间 ${on.price_quantiles.q05}–${on.price_quantiles.q95}${spotLlm}`;
 
       const sCls = off.s_ext > 0.05 ? "up" : (off.s_ext < -0.05 ? "down" : "");
-      $("fsSext").textContent = `${off.s_ext >= 0 ? "+" : ""}${off.s_ext.toFixed(3)}`;
+      $("fsSext").textContent = `${off.s_ext >= 0 ? "+" : ""}${off.s_ext.toFixed(2)} / ${(off.i_ext ?? off.confidence_ext).toFixed(2)} / ${(off.d_ext ?? off.disagreement_ext).toFixed(2)}`;
       $("fsSext").className = `m-val mono ${sCls}`;
-      $("fsOffSub").textContent = `利好 ${off.bullish_count} / 中性 ${off.neutral_count} / 利空 ${off.bearish_count} · 分歧 ${off.disagreement_ext.toFixed(2)}`;
+      $("fsOffSub").textContent = `利好 ${off.bullish_count} / 中性 ${off.neutral_count} / 利空 ${off.bearish_count} · 半衰 ${off.half_life_bars ?? 4}日`;
 
-      const pCls = on.p_up >= 0.52 ? "up" : (on.p_up <= 0.48 ? "down" : "");
-      $("fsPup").textContent = `${on.p_up_pct.toFixed(1)}%`;
-      $("fsPup").className = `m-val mono ${pCls}`;
-      $("fsOnSub").textContent = `μ=${on.mu_ret_pct >= 0 ? "+" : ""}${on.mu_ret_pct.toFixed(2)}% · σ=${on.sigma_vol_pct.toFixed(2)}% (${on.up_paths_count}/${on.n_paths}涨)`;
+      const vgCls = csi.vol_gate < 0.85 ? "warn" : "";
+      $("fsPup").textContent = `${csi.vol_gate.toFixed(3)}`;
+      $("fsPup").className = `m-val mono ${vgCls}`;
+      $("fsOnSub").textContent = `当前σ ${on.sigma_vol_pct.toFixed(2)}% vs 常态 ${(on.hist_sigma_norm_pct ?? on.sigma_vol_pct).toFixed(2)}% · 基线P_up ${on.p_up_pct.toFixed(1)}%`;
 
-      const pq = on.price_quantiles;
-      const rq = on.ret_quantiles_pct;
-      $("fsRange").textContent = `${pq.q05} – ${pq.q95}`;
-      $("fsMedian").textContent = `中位数 q50: ${pq.q50} (${rq.q50 >= 0 ? "+" : ""}${rq.q50.toFixed(2)}%)`;
+      const ctrlPq = ctrl ? ctrl.controlled.price_quantiles : on.price_quantiles;
+      const ctrlRq = ctrl ? ctrl.controlled.ret_quantiles_pct : on.ret_quantiles_pct;
+      $("fsRange").textContent = `${ctrlPq.q05} – ${ctrlPq.q95}`;
+      $("fsMedian").textContent = `控制后中位 q50: ${ctrlPq.q50} (${ctrlRq.q50 >= 0 ? "+" : ""}${ctrlRq.q50.toFixed(2)}%)`;
 
-      // Formula breakdown
-      $("fsAlignmentSummary").textContent = `窗口 ${align.window_start.slice(0, 10)} ~ ${align.anchor_time.slice(0, 16)} · 基准收盘 ${on.anchor_close}`;
+      // 5-Tier CSI Gauge & Formula breakdown
+      $("fsCsiNeedle").style.left = `${Math.max(1, Math.min(99, csi.csi))}%`;
+      $("fsGaugeReadout").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}（上涨概率 ${csi.p_fusion_pct.toFixed(1)}%）`;
+      $("fsGaugeReadout").className = `mono ${csiTone}`;
+      $("fsAlignmentSummary").textContent = `${data.meta.stock_name} (${data.meta.symbol}) · 窗口 ${align.window_start.slice(0, 10)} ~ ${align.anchor_time.slice(0, 16)} · 基准收盘 ${on.anchor_close}`;
       $("fsExprIn").textContent = csi.formula_steps.z_in_expr;
       $("fsExprExt").textContent = csi.formula_steps.z_ext_expr;
-      $("fsExprRisk").textContent = csi.formula_steps.risk_expr;
+      $("fsExprRisk").textContent = csi.formula_steps.vol_gate_expr || csi.formula_steps.risk_expr || "--";
       $("fsExprTotal").textContent = csi.formula_steps.z_expr;
       $("fsAdviceLine").textContent = `${csi.quadrant_advice}（${csi.disclaimer}）`;
 
@@ -2051,10 +2396,10 @@
           market_down: C.down,
         };
         const gW = $("fusionGraphChart").offsetWidth || 900;
-        const compactG = gW < 680;
-        const newsW = compactG ? 142 : 186;
-        const mechW = compactG ? 106 : 128;
-        const mktW = compactG ? 124 : 148;
+        const compactG = gW < 860;
+        const newsW = compactG ? 156 : 186;
+        const mechW = compactG ? 112 : 128;
+        const mktW = compactG ? 132 : 148;
         const nodeH = compactG ? 44 : 46;
 
         const nodes = (graph.nodes || []).map(n => {
@@ -2104,19 +2449,19 @@
             target: l.target,
             meta: l,
             label: {
-              show: isLeftEdge,
+              show: true,
               formatter: l.label || "",
-              fontSize: 10,
+              fontSize: 9.5,
               color: C.text2,
               backgroundColor: C.panel,
               padding: [2, 5],
               borderRadius: 4,
             },
             lineStyle: {
-              color: C.text3,
-              width: 1.35,
+              color: isLeftEdge ? C.text3 : C.accent,
+              width: isLeftEdge ? 1.35 : 1.5,
               curveness: isLeftEdge ? 0.06 : 0.14,
-              opacity: 0.78,
+              opacity: isLeftEdge ? 0.78 : 0.72,
             },
           };
         });
@@ -2169,27 +2514,43 @@
         });
       }
 
-      // 2. Historical Close + 10-Day Price Quantile Fan Chart
-      $("fsFanNote").textContent = `基于 ${on.history_bars_used} 根历史日线（截至 ${on.anchor_bar_date}），展示未来 ${on.horizon_days} 个交易日 q05–q95 / q25–q75 分位带与中位数路径。`;
+      // 2. Dual-Path Counterfactual Chart: Baseline (λ=0) vs News-Controlled (λ)
+      if (ctrl) {
+        const cd = ctrl.delta;
+        $("fusionLambdaSlider").value = String(ctrl.ctrl_lambda);
+        $("fusionLambdaVal").textContent = ctrl.ctrl_lambda.toFixed(2);
+        const dpCls = cd.delta_p_up_pct > 0 ? "bull" : (cd.delta_p_up_pct < 0 ? "bear" : "neut");
+        const dmCls = cd.delta_mu_ret_pct > 0 ? "bull" : (cd.delta_mu_ret_pct < 0 ? "bear" : "neut");
+        $("fsCtrlDeltas").innerHTML = `
+          <span class="dir-pill ${dpCls}">ΔP_up ${cd.delta_p_up_pct >= 0 ? "+" : ""}${cd.delta_p_up_pct.toFixed(1)}%</span>
+          <span class="dir-pill ${dmCls}">Δμ ${cd.delta_mu_ret_pct >= 0 ? "+" : ""}${cd.delta_mu_ret_pct.toFixed(2)}%</span>
+          <span class="dir-pill neut">Δq50 ${cd.delta_q50_price >= 0 ? "+" : ""}${cd.delta_q50_price.toFixed(2)}元</span>
+        `;
+        $("fsFanNote").textContent = `${ctrl.note} 当前 λ=${ctrl.ctrl_lambda.toFixed(2)}（半衰期 ${ctrl.tau_half_bars} 日），拉至 0.00 可验证与无新闻基线零误差回退。`;
+      } else {
+        $("fsFanNote").textContent = `基于 ${on.history_bars_used} 根历史日线（截至 ${on.anchor_bar_date}），展示未来 ${on.horizon_days} 个交易日 q05–q95 分位带与中位路径。`;
+      }
       const fChart = ($("fusionFanChart")?.offsetWidth > 0) ? ensureChart("fusionFan", "fusionFanChart") : null;
       if (fChart) {
         const hist = on.recent_history || [];
-        const fan = on.fan_band || [];
-        const datesAll = [...hist.map(h => h.date), ...fan.map(f => f.date)];
+        const baseFan = ctrl ? ctrl.baseline.fan_band : (on.fan_band || []);
+        const ctrlFan = ctrl ? ctrl.controlled.fan_band : baseFan;
+        const datesAll = [...hist.map(h => h.date), ...ctrlFan.map(f => f.date)];
         const nH = hist.length;
         const lastClose = nH ? hist[nH - 1].close : on.anchor_close;
 
-        const histSeries = [...hist.map(h => h.close), ...fan.map(() => null)];
+        const histSeries = [...hist.map(h => h.close), ...ctrlFan.map(() => null)];
         const pad = Array(Math.max(0, nH - 1)).fill(null);
 
-        const q05Arr = [...pad, lastClose, ...fan.map(f => f.q05)];
-        const bandOuter = [...pad, 0, ...fan.map(f => Number((f.q95 - f.q05).toFixed(2)))];
-        const q25Arr = [...pad, lastClose, ...fan.map(f => f.q25)];
-        const bandInner = [...pad, 0, ...fan.map(f => Number((f.q75 - f.q25).toFixed(2)))];
-        const q50Arr = [...pad, lastClose, ...fan.map(f => f.q50)];
+        const q05Arr = [...pad, lastClose, ...ctrlFan.map(f => f.q05)];
+        const bandOuter = [...pad, 0, ...ctrlFan.map(f => Number((f.q95 - f.q05).toFixed(2)))];
+        const q25Arr = [...pad, lastClose, ...ctrlFan.map(f => f.q25)];
+        const bandInner = [...pad, 0, ...ctrlFan.map(f => Number((f.q75 - f.q25).toFixed(2)))];
+        const baseQ50Arr = [...pad, lastClose, ...baseFan.map(f => f.q50)];
+        const ctrlQ50Arr = [...pad, lastClose, ...ctrlFan.map(f => f.q50)];
 
         fChart.setOption({
-          animationDuration: 280,
+          animationDuration: 260,
           tooltip: {
             trigger: "axis",
             backgroundColor: C.panel,
@@ -2201,14 +2562,23 @@
                 const h = hist[idx];
                 return `<b>${h.date}（历史真实收盘）</b><br/>收盘价: ${h.close.toFixed(2)}`;
               }
-              const f = fan[idx - nH];
-              if (!f) return "";
-              return `<b>${f.date}（分布区间）</b><br/>q95上沿: ${f.q95}<br/>q75上四分位: ${f.q75}<br/><b>q50中位数: ${f.q50}</b><br/>q25下四分位: ${f.q25}<br/>q05下行尾部: ${f.q05}`;
+              const bf = baseFan[idx - nH];
+              const cf = ctrlFan[idx - nH];
+              if (!cf) return "";
+              const diff = bf ? (cf.q50 - bf.q50) : 0;
+              return `<b>${cf.date}（基线 vs 新闻控制）</b><br/>无新闻基线 q50: ${bf ? bf.q50 : "--"}<br/><b>新闻控制后 q50: ${cf.q50} (${diff >= 0 ? "+" : ""}${diff.toFixed(2)})</b><br/>控制区间 q25–q75: ${cf.q25} ~ ${cf.q75}<br/>控制尾部 q05–q95: ${cf.q05} ~ ${cf.q95}`;
             },
           },
-          legend: { top: 2, left: 6, textStyle: { color: C.text2, fontSize: 11 }, itemWidth: 16, itemHeight: 8, data: ["历史收盘", "q50中位路径"] },
-          grid: { left: 52, right: 16, top: 44, bottom: 26 },
-          xAxis: { type: "category", data: datesAll, axisLabel: { color: C.text3, fontSize: 10 }, axisLine: { lineStyle: { color: C.border } } },
+          legend: {
+            top: 0, left: 4,
+            textStyle: { color: C.text2, fontSize: window.innerWidth < 680 ? 10 : 11 },
+            itemWidth: window.innerWidth < 680 ? 12 : 16,
+            itemHeight: 8,
+            itemGap: window.innerWidth < 680 ? 8 : 12,
+            data: ["历史收盘", "无新闻基线", "新闻控制路径"],
+          },
+          grid: { left: window.innerWidth < 680 ? 46 : 52, right: 14, top: window.innerWidth < 680 ? 54 : 48, bottom: 26 },
+          xAxis: { type: "category", data: datesAll, axisLabel: { color: C.text3, fontSize: 10, hideOverlap: true }, axisLine: { lineStyle: { color: C.border } } },
           yAxis: { type: "value", scale: true, splitNumber: 4, splitLine: { lineStyle: { color: C.border, type: "dashed" } }, axisLabel: { color: C.text3, fontSize: 10 } },
           series: [
             {
@@ -2229,15 +2599,18 @@
             { name: "q05基准", type: "line", stack: "outer", data: q05Arr, symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
             { name: "q05-q95带", type: "line", stack: "outer", data: bandOuter, symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(59,130,246,0.14)" }, tooltip: { show: false } },
             { name: "q25基准", type: "line", stack: "inner", data: q25Arr, symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
-            { name: "q25-q75带", type: "line", stack: "inner", data: bandInner, symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(59,130,246,0.26)" }, tooltip: { show: false } },
-            { name: "q50中位路径", type: "line", data: q50Arr, symbol: "none", itemStyle: { color: C.accent }, lineStyle: { width: 2, color: C.accent, type: "dashed" } },
+            { name: "q25-q75带", type: "line", stack: "inner", data: bandInner, symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(59,130,246,0.25)" }, tooltip: { show: false } },
+            { name: "无新闻基线", type: "line", data: baseQ50Arr, symbol: "none", itemStyle: { color: C.text3 }, lineStyle: { width: 1.8, color: C.text3, type: "dashed" } },
+            { name: "新闻控制路径", type: "line", data: ctrlQ50Arr, symbol: "none", itemStyle: { color: C.accent }, lineStyle: { width: 2.3, color: C.accent } },
           ],
         }, true);
       }
 
-      // 3. Three-Role Debate Cards
-      $("fsBullList").innerHTML = (debate.bull.points || []).map(p => `<li>${escHtml(p)}</li>`).join("");
-      $("fsBearList").innerHTML = (debate.bear.points || []).map(p => `<li>${escHtml(p)}</li>`).join("");
+      // 3. 2-Round Multi-Role Debate Cards
+      $("fsBullList").innerHTML = (debate.bull.round1 || debate.bull.points || []).map(p => `<li>${escHtml(p)}</li>`).join("");
+      $("fsBullR2").textContent = debate.bull.round2_rebuttal || "--";
+      $("fsBearList").innerHTML = (debate.bear.round1 || debate.bear.points || []).map(p => `<li>${escHtml(p)}</li>`).join("");
+      $("fsBearR2").textContent = debate.bear.round2_rebuttal || "--";
       $("fsJudgeConf").textContent = `置信度: ${debate.judge.confidence_level}`;
       $("fsJudgeSummary").textContent = debate.judge.summary;
       $("fsBullW").textContent = `多头 ${debate.judge.bull_weight_pct}%`;
@@ -2265,7 +2638,7 @@
             <td style="white-space:nowrap;">${escHtml(ev.event_type)}</td>
             <td><span class="dir-pill ${dCls}">${ev.direction_label}</span></td>
             <td class="mono ${sColor}" style="font-weight:600;">${ev.sentiment_score >= 0 ? "+" : ""}${ev.sentiment_score.toFixed(2)}</td>
-            <td class="mono" style="color:var(--text-2);">${ev.combined_weight.toFixed(3)}</td>
+            <td class="mono" style="white-space:nowrap;color:var(--text-2);">${(ev.impact_intensity ?? ev.impact_weight).toFixed(2)} / ${ev.half_life_bars ?? 4}日</td>
             <td style="min-width:220px;">${titleCell}</td>
           </tr>`;
         }).join("");
@@ -2421,6 +2794,7 @@
       try {
         const url = `/api/intel?q=${encodeURIComponent(query)}&source=${state.intelSource}&sort=${state.intelSort}&refresh=${forceRefresh}&limit=60`;
         const data = await apiGet(url);
+        state.intelLoadedQuery = query;
         if (state.intelSource === "all") state.intelAllItems = data.items || [];
         const bd = data.breakdown || {};
         $("intelTabCount").textContent = bd.all ?? data.count;
@@ -2486,25 +2860,46 @@
       }).join("");
     }
 
-    async function loadMarketList(cat, targetEl) {
+    function _filterMarketsByCat(cat) {
+      const all = state.allMarketItems || [];
       if (cat === "WATCH") {
+        return state.watchlist.map(sym => state.marketBySym[sym]).filter(Boolean);
+      }
+      if (cat === "ALL") return all;
+      return all.filter(i => i.market === cat);
+    }
+
+    async function loadMarketList(cat, targetEl, forceNet = false) {
+      // 0ms 即时渲染已缓存的列表，切换沪深/美股/港股/指数/自选零卡顿
+      const hasCache = state.allMarketItems.length > 0;
+      if (hasCache) {
+        renderStockRows(targetEl, _filterMarketsByCat(cat));
+        if (!forceNet && Date.now() - state.marketCacheTs < 30000) return;
+      }
+
+      try {
         const all = await apiGet("/api/markets?category=ALL");
-        const map = Object.fromEntries(all.items.map(i => [i.symbol, i]));
-        const items = [];
-        for (const sym of state.watchlist) {
-          if (map[sym]) items.push(map[sym]);
-          else {
-            try {
-              const res = await apiGet(`/api/search?q=${encodeURIComponent(sym)}`);
-              if (res.items[0]) items.push(res.items[0]);
-            } catch {}
+        state.allMarketItems = all.items || [];
+        state.marketBySym = Object.fromEntries(state.allMarketItems.map(i => [i.symbol, i]));
+        state.marketCacheTs = Date.now();
+        // 仅当当前激活分类仍是本次请求的分类时再刷新 DOM
+        if (targetEl === $("sidebarStockList") && state.category !== cat) return;
+        let items = _filterMarketsByCat(cat);
+        if (cat === "WATCH" && items.length < state.watchlist.length) {
+          for (const sym of state.watchlist) {
+            if (!state.marketBySym[sym]) {
+              try {
+                const res = await apiGet(`/api/search?q=${encodeURIComponent(sym)}`);
+                if (res.items[0]) {
+                  state.marketBySym[sym] = res.items[0];
+                  items.push(res.items[0]);
+                }
+              } catch {}
+            }
           }
         }
         renderStockRows(targetEl, items);
-        return;
-      }
-      const res = await apiGet(`/api/markets?category=${cat}`);
-      renderStockRows(targetEl, res.items);
+      } catch {}
     }
 
     function highlightActiveRow() {
@@ -2627,10 +3022,12 @@
       loadCompare(state.symbol, btn.dataset.cperiod);
     });
 
-    $("fusionSpotlight").addEventListener("click", () => {
+    function jumpToFusionSection() {
       activateDetailTab("fusion");
-      $("detailTabs").scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+      $("fusionSpotlight").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    $("fusionSpotlight").addEventListener("click", jumpToFusionSection);
+    $("heroFusionBtn").addEventListener("click", jumpToFusionSection);
 
     $("fusionAnchorSelect").addEventListener("change", e => {
       loadFusion(state.symbol, e.target.value, state.fusionLookback, false);
@@ -2642,10 +3039,20 @@
       loadFusion(state.symbol, state.fusionAnchor, Number(btn.dataset.days || 14), false);
     });
     $("fusionRefreshBtn").addEventListener("click", () => {
-      loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, true);
+      loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, true, state.fusionLambda);
+    });
+    $("fusionLambdaSlider").addEventListener("input", e => {
+      $("fusionLambdaVal").textContent = Number(e.target.value).toFixed(2);
+    });
+    $("fusionLambdaSlider").addEventListener("change", e => {
+      loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, false, Number(e.target.value));
     });
     function triggerFusionDownload(fmt) {
-      const qs = new URLSearchParams({ format: fmt, lookback_days: String(state.fusionLookback) });
+      const qs = new URLSearchParams({
+        format: fmt,
+        lookback_days: String(state.fusionLookback),
+        ctrl_lambda: String(state.fusionLambda.toFixed(2)),
+      });
       if (state.fusionAnchor) qs.set("anchor", state.fusionAnchor);
       window.open(`${API_BASE}/api/fusion/${encodeURIComponent(state.symbol)}/report?${qs.toString()}`, "_blank");
     }

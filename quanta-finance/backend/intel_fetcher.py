@@ -199,24 +199,48 @@ def _strip_html(text: str) -> Tuple[str, bool]:
     return cleaned, has_html
 
 
-def _normalize_datetime(raw: str) -> str:
+def _parse_datetime_with_precision(raw: str) -> Tuple[str, str]:
+    """Normalize source timestamps while preserving exact HH:MM precision (incl. U+00A0 / &nbsp;).
+
+    Returns (normalized_str, precision) where precision in {'exact', 'date_only', 'unknown'}.
+    Never fabricates 00:00:00 or datetime.now() for date-only or missing timestamps.
+    """
     if not raw:
-        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    s = raw.strip()
-    # Handle formats like "2026-11-27 17:35:56:428" or "2026-11-19 00:00:00.000"
-    m = re.search(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?", s)
+        return "", "unknown"
+    s = html.unescape(str(raw))
+    s = re.sub(r"[\u00a0\u2000-\u200f\u3000\s]+", " ", s).strip()
+    if not s:
+        return "", "unknown"
+
+    # Match "YYYY-MM-DD HH:MM[:SS]" or "YYYY-MM-DDTHH:MM[:SS]" or date-only "YYYY-MM-DD"
+    m = re.search(
+        r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?",
+        s,
+    )
     if m:
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        hh = int(m.group(4) or 0)
-        mm = int(m.group(5) or 0)
-        ss = int(m.group(6) or 0)
-        return f"{y:04d}-{mo:02d}-{d:02d} {hh:02d}:{mm:02d}:{ss:02d}"
-    # Handle "12-05 16:13"
-    m2 = re.search(r"(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})", s)
+        if m.group(4) is not None and m.group(5) is not None:
+            hh = int(m.group(4))
+            mm = int(m.group(5))
+            ss = int(m.group(6) or 0)
+            # Some Eastmoney report/announcement APIs emit literal "00:00:00.000" for date-only rows
+            if hh == 0 and mm == 0 and ss == 0 and m.group(7) is not None:
+                return f"{y:04d}-{mo:02d}-{d:02d}", "date_only"
+            return f"{y:04d}-{mo:02d}-{d:02d} {hh:02d}:{mm:02d}:{ss:02d}", "exact"
+        return f"{y:04d}-{mo:02d}-{d:02d}", "date_only"
+
+    # Handle "MM-DD HH:MM"
+    m2 = re.search(r"(\d{1,2})[-/](\d{1,2})\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?", s)
     if m2:
         y = datetime.now().year
-        return f"{y:04d}-{int(m2.group(1)):02d}-{int(m2.group(2)):02d} {int(m2.group(3)):02d}:{int(m2.group(4)):02d}:00"
-    return s[:19]
+        ss = int(m2.group(5) or 0)
+        return f"{y:04d}-{int(m2.group(1)):02d}-{int(m2.group(2)):02d} {int(m2.group(3)):02d}:{int(m2.group(4)):02d}:{ss:02d}", "exact"
+
+    return "", "unknown"
+
+
+def _normalize_datetime(raw: str) -> str:
+    return _parse_datetime_with_precision(raw)[0]
 
 
 def clean_text_fields(raw_title: str, raw_body: str) -> Tuple[str, str, List[str]]:
@@ -455,6 +479,7 @@ async def fetch_eastmoney_announcements(
         raw_body = f"【{col_str}】{raw_title}（公告编号：{art_code}，披露日期：{pub_raw[:10]}）"
         title, clean_body, tags = clean_text_fields(raw_title, raw_body)
         url = f"https://data.eastmoney.com/notices/detail/{code6}/{art_code}.html" if art_code else ""
+        pub_norm, pub_prec = _parse_datetime_with_precision(pub_raw)
         results.append(
             {
                 "query_key": query_key,
@@ -468,12 +493,18 @@ async def fetch_eastmoney_announcements(
                 "clean_text": clean_body,
                 "clean_tags": tags,
                 "url": url,
-                "published_at": _normalize_datetime(pub_raw),
+                "published_at": pub_norm,
                 "fetched_at": now_str,
                 "clicks": 0,
                 "comments": 0,
                 "rating": cols[0] if cols else "公告",
-                "extra": {"art_code": art_code, "columns": cols},
+                "extra": {
+                    "art_code": art_code,
+                    "columns": cols,
+                    "raw_published_at": str(pub_raw),
+                    "time_precision": pub_prec,
+                    "timezone": "Asia/Shanghai",
+                },
             }
         )
     return results
@@ -544,6 +575,7 @@ async def fetch_eastmoney_reports(
         raw_body = f"{raw_title}。" + "；".join(parts) + "。"
         title, clean_body, tags = clean_text_fields(raw_title, raw_body)
         url = f"https://data.eastmoney.com/report/info/{info_code}.html" if info_code else ""
+        pub_norm, pub_prec = _parse_datetime_with_precision(pub_raw)
         results.append(
             {
                 "query_key": query_key,
@@ -557,7 +589,7 @@ async def fetch_eastmoney_reports(
                 "clean_text": clean_body,
                 "clean_tags": tags,
                 "url": url,
-                "published_at": _normalize_datetime(pub_raw),
+                "published_at": pub_norm,
                 "fetched_at": now_str,
                 "clicks": int(row.get("count") or 0) * 120,
                 "comments": 0,
@@ -569,6 +601,9 @@ async def fetch_eastmoney_reports(
                     "info_code": info_code,
                     "predict_eps": eps_this[:6],
                     "predict_pe": pe_this[:6],
+                    "raw_published_at": str(pub_raw),
+                    "time_precision": pub_prec,
+                    "timezone": "Asia/Shanghai",
                 },
             }
         )
@@ -617,6 +652,8 @@ async def fetch_eastmoney_news(
         raw_body = row.get("content") or raw_title
         title, clean_body, tags = clean_text_fields(raw_title, raw_body)
         media = row.get("mediaName") or "东方财富网"
+        pub_raw = row.get("date") or ""
+        pub_norm, pub_prec = _parse_datetime_with_precision(pub_raw)
         results.append(
             {
                 "query_key": query_key,
@@ -630,12 +667,18 @@ async def fetch_eastmoney_news(
                 "clean_text": clean_body,
                 "clean_tags": tags,
                 "url": row.get("url") or "",
-                "published_at": _normalize_datetime(row.get("date") or ""),
+                "published_at": pub_norm,
                 "fetched_at": now_str,
                 "clicks": 0,
                 "comments": 0,
                 "rating": "",
-                "extra": {"media": media, "article_code": row.get("code") or ""},
+                "extra": {
+                    "media": media,
+                    "article_code": row.get("code") or "",
+                    "raw_published_at": str(pub_raw),
+                    "time_precision": pub_prec,
+                    "timezone": "Asia/Shanghai",
+                },
             }
         )
     return results
@@ -663,10 +706,10 @@ async def fetch_sina_stock_news(
     if not ul:
         return []
 
-    # In Sina datelist, dates appear as text nodes before <a> tags
-    raw_html_str = str(ul)
+    # In Sina datelist, dates and HH:MM are often separated by U+00A0 (&nbsp;) before <a> tags
+    raw_html_str = html.unescape(str(ul))
     entries = re.findall(
-        r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}).*?<a[^>]+href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
+        r"(\d{4}-\d{2}-\d{2}[\s\u00a0]+\d{2}:\d{2}(?::\d{2})?).*?<a[^>]+href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
         raw_html_str,
         re.S,
     )
@@ -674,6 +717,7 @@ async def fetch_sina_stock_news(
         title, clean_body, tags = clean_text_fields(raw_title, raw_title)
         if not title:
             continue
+        pub_norm, pub_prec = _parse_datetime_with_precision(dt_str)
         results.append(
             {
                 "query_key": query_key,
@@ -687,12 +731,17 @@ async def fetch_sina_stock_news(
                 "clean_text": clean_body,
                 "clean_tags": tags,
                 "url": href,
-                "published_at": _normalize_datetime(dt_str),
+                "published_at": pub_norm,
                 "fetched_at": now_str,
                 "clicks": 0,
                 "comments": 0,
                 "rating": "",
-                "extra": {"media": "新浪财经"},
+                "extra": {
+                    "media": "新浪财经",
+                    "raw_published_at": dt_str.replace("\xa0", " ").strip(),
+                    "time_precision": pub_prec,
+                    "timezone": "Asia/Shanghai",
+                },
             }
         )
     return results
@@ -735,6 +784,7 @@ async def fetch_eastmoney_guba(
         raw_body = f"【{bar_name}】{raw_title}（作者：{author}，阅读 {clicks} · 评论 {comments}）"
         title, clean_body, tags = clean_text_fields(raw_title, raw_body)
         url = f"https://guba.eastmoney.com/news,{code6},{post_id}.html" if post_id else f"https://guba.eastmoney.com/list,{code6}.html"
+        pub_norm, pub_prec = _parse_datetime_with_precision(pub_raw)
         results.append(
             {
                 "query_key": query_key,
@@ -748,12 +798,19 @@ async def fetch_eastmoney_guba(
                 "clean_text": clean_body,
                 "clean_tags": tags,
                 "url": url,
-                "published_at": _normalize_datetime(pub_raw),
+                "published_at": pub_norm,
                 "fetched_at": now_str,
                 "clicks": clicks,
                 "comments": comments,
                 "rating": "",
-                "extra": {"post_id": post_id, "forwards": forwards, "bar_name": bar_name},
+                "extra": {
+                    "post_id": post_id,
+                    "forwards": forwards,
+                    "bar_name": bar_name,
+                    "raw_published_at": str(pub_raw),
+                    "time_precision": pub_prec,
+                    "timezone": "Asia/Shanghai",
+                },
             }
         )
         if len(results) >= limit:

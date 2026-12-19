@@ -270,10 +270,10 @@ def _build_summary_with_live(stock: Dict, live: Optional[Dict[str, Any]]) -> Dic
         # Simple 5-point sparkline anchored to open/low/high/close
         spark = [prev, live.get("open", prev), live.get("low", price), live.get("high", price), price]
     else:
-        price = stock["base"]
+        price = 0.0
         change = 0.0
         pct = 0.0
-        spark = [price, price, price]
+        spark = []
     return {
         "symbol": stock["symbol"],
         "name": (live.get("name") if live and live.get("name") else None) or stock["name"],
@@ -386,6 +386,11 @@ async def get_quote(
     if period_up not in valid_periods:
         period_up = "3M"
 
+    q_cache_key = f"quote_resp:{sym}:{period_up}"
+    q_cached = market_data._cache_get(q_cache_key)
+    if q_cached is not None:
+        return q_cached
+
     is_intraday = period_up in {"1D", "5D"}
     peer_stocks = [s for s in STOCK_DB if s["market"] == stock["market"] and s["symbol"] != stock["symbol"]][:5]
 
@@ -474,11 +479,17 @@ async def get_quote(
     limit_up_price = src_qt.get("limit_up_price")
     limit_down_price = src_qt.get("limit_down_price")
     order_book = src_spot.get("order_book") or src_qt.get("order_book") or {"asks": [], "bids": [], "bid_ratio": 0.0, "diff": 0}
-    quote_time = src_qt.get("quote_time") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    fetched_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    market_time = src_qt.get("quote_time") or ""
+    quote_time = market_time or fetched_at
 
-    # 100% real trades: Eastmoney details/get -> fallback to real intraday 1-min bars (never random)
+    # Real trades: Eastmoney details/get -> fallback explicitly tagged as 1-min inferred (never mislabeled as raw tick)
     trades = live_trades or []
+    trades_is_inferred = False
+    trades_source = "eastmoney_tick" if trades else "none"
     if not trades and intraday_res and intraday_res.get("series"):
+        trades_is_inferred = True
+        trades_source = "intraday_1m_inferred"
         tail_bars = intraday_res["series"][-8:][::-1]
         for idx_t, tb in enumerate(tail_bars):
             prev_p = tail_bars[idx_t + 1]["close"] if idx_t + 1 < len(tail_bars) else prev_close
@@ -488,8 +499,9 @@ async def get_quote(
     peers = [_build_summary_with_live(p, batch_map.get(p["symbol"])) for p in peer_stocks]
     w52_high = quant_pack["week52_high"] or day_high
     w52_low = quant_pack["week52_low"] or day_low
+    w52_bars_used = quant_pack.get("week52_bars_used", 0)
 
-    return {
+    resp = {
         "symbol": sym,
         "name": name,
         "en": stock["en"],
@@ -517,7 +529,11 @@ async def get_quote(
         "limit_down_price": limit_down_price,
         "week52_high": w52_high,
         "week52_low": w52_low,
+        "week52_bars_used": w52_bars_used,
         "updated_at": quote_time,
+        "market_time": market_time or "--",
+        "fetched_at": fetched_at,
+        "kline_adjust": "qfq",
         "period": period_up,
         "is_intraday": is_intraday,
         "data_source": data_source,
@@ -526,8 +542,11 @@ async def get_quote(
         "quant_summary": quant_pack["quant_summary"],
         "order_book": order_book,
         "trades": trades,
+        "trades_source": trades_source,
+        "trades_is_inferred": trades_is_inferred,
         "peers": peers,
     }
+    return market_data._cache_set(q_cache_key, resp, ttl=25.0)
 
 
 @app.get("/api/fundflow/{symbol}")
@@ -564,21 +583,43 @@ async def compute_fusion_payload(
     symbol: str,
     anchor: str = "",
     lookback_days: int = 14,
+    ctrl_lambda: float = 0.35,
     refresh_intel: bool = False,
+    use_llm: bool = True,
 ) -> Dict[str, Any]:
     import pandas as pd
 
     intel_store.init_db()
     sym = _normalize_fusion_symbol(symbol)
+    f_cache_key_llm = f"fusion_resp_llm:{sym}:{anchor}:{lookback_days}:{ctrl_lambda:.2f}"
+    f_cache_key_fast = f"fusion_resp_fast:{sym}:{anchor}:{lookback_days}:{ctrl_lambda:.2f}"
+    if not refresh_intel:
+        # Always prefer warm LLM-enhanced cache first, explicitly marking cached=True & new_tokens=0
+        llm_cached = market_data._cache_get(f_cache_key_llm)
+        if llm_cached is not None:
+            out_cached = dict(llm_cached)
+            orig_llm = dict(llm_cached.get("llm_meta") or {})
+            if orig_llm:
+                orig_llm["cached"] = True
+                orig_llm["new_tokens"] = 0
+                out_cached["llm_meta"] = orig_llm
+            return out_cached
+        if not use_llm:
+            fast_cached = market_data._cache_get(f_cache_key_fast)
+            if fast_cached is not None:
+                return fast_cached
+
     stock = _resolve_stock(sym)
     is_cn = sym.startswith(("SH", "SZ", "BJ")) and len(sym) == 8 and sym[2:].isdigit()
-    code6 = sym[2:] if is_cn else stock["name"]
+    aliases_init = fusion_engine.build_company_aliases(stock["name"], sym)
+    code6 = sym[2:] if is_cn else (aliases_init[0] if aliases_init else stock["name"])
 
-    # Fetch real daily K-line, live spot/name, and capital flow in parallel
-    kline_task = market_data.fetch_kline_df(sym, freq="day", limit=180)
+    # Fetch deeper daily K-line history when an explicit historical anchor is requested
+    kline_limit = 420 if (anchor and anchor.strip()) else 180
+    kline_task = market_data.fetch_kline_df(sym, freq="day", limit=kline_limit)
     qt_task = market_data.fetch_batch_realtime_quotes([sym])
     ff_task = market_data.fetch_capital_flow(sym, days=20) if is_cn else asyncio.sleep(0, result=None)
-    (kline_df, _src), qt_map, fundflow = await asyncio.gather(kline_task, qt_task, ff_task)
+    (kline_df, kline_src), qt_map, fundflow = await asyncio.gather(kline_task, qt_task, ff_task)
 
     if kline_df is None or kline_df.empty:
         return {
@@ -589,16 +630,24 @@ async def compute_fusion_payload(
     qt_info = qt_map.get(sym) or {}
     stock_name = qt_info.get("name") or stock["name"]
     sector = stock.get("sector") or "A股"
+    aliases = fusion_engine.build_company_aliases(stock_name, sym)
 
-    # Enrich K-line with quant indicators & anomaly flags
-    quant_pack = market_data.compute_quant_indicators(kline_df, sym)
+    # Enrich full available K-line history so historical anchors have all bars preserved
+    quant_pack = market_data.compute_quant_indicators(kline_df, sym, display_bars=len(kline_df))
     enriched_df = pd.DataFrame(quant_pack["series"])
 
-    # Load real off-market items (crawl fresh if empty or requested)
+    # Load real off-market items (crawl fresh if empty, requested, or latest stored item is stale > 12h for live anchor)
     stored_items = intel_store.query_intel_items(
         query_key=code6, symbol=sym, source_type="all", sort_by="time", limit=120
     )
-    if refresh_intel or len(stored_items) < 3:
+    filtered_items = [it for it in stored_items if fusion_engine.is_company_relevant_item(it, aliases, sym)[0]]
+    need_fresh_crawl = refresh_intel or len(filtered_items) < 3
+    if not need_fresh_crawl and not anchor and filtered_items:
+        newest_dt = fusion_engine.parse_timestamp(str(filtered_items[0].get("published_at") or ""), "09:00:00")
+        if newest_dt is None or (datetime.now() - newest_dt).total_seconds() > 12 * 3600:
+            need_fresh_crawl = True
+
+    if need_fresh_crawl:
         try:
             crawl_res = await intel_fetcher.crawl_offmarket_intel(code6)
             if crawl_res.get("items"):
@@ -618,10 +667,14 @@ async def compute_fusion_payload(
             stored_items = intel_store.query_intel_items(
                 query_key=code6, symbol=sym, source_type="all", sort_by="time", limit=120
             )
+            filtered_items = [it for it in stored_items if fusion_engine.is_company_relevant_item(it, aliases, sym)[0]]
         except Exception:
             pass
 
-    return fusion_engine.build_multimodal_fusion(
+    if filtered_items:
+        stored_items = filtered_items
+
+    payload = fusion_engine.build_multimodal_fusion(
         symbol=sym,
         stock_name=stock_name,
         sector=sector,
@@ -630,7 +683,39 @@ async def compute_fusion_payload(
         fundflow=fundflow,
         anchor=anchor or None,
         lookback_days=lookback_days,
+        ctrl_lambda=ctrl_lambda,
+        kline_source=kline_src,
+        kline_adjust="qfq",
+        strict_pre_open=True,
     )
+    if payload.get("error"):
+        return payload
+    if not use_llm:
+        payload["llm_meta"] = {
+            "enabled": False,
+            "pending": bool(fusion_engine._get_llm_config()),
+            "provider": "BUPT AI Gateway" if fusion_engine._get_llm_config() else "local_evidence_engine",
+            "model": (fusion_engine._get_llm_config() or {}).get("models", ["local_nlp"])[0],
+            "stages": [],
+            "stage_details": [],
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "new_tokens": 0,
+            "latency_ms": 0,
+            "cached": False,
+        }
+        return market_data._cache_set(f_cache_key_fast, payload, ttl=45.0)
+
+    payload = await fusion_engine.enhance_multimodal_with_llm(
+        payload,
+        kline_df=enriched_df,
+        anchor=anchor or None,
+        lookback_days=lookback_days,
+        ctrl_lambda=ctrl_lambda,
+        fundflow=fundflow,
+    )
+    return market_data._cache_set(f_cache_key_llm, payload, ttl=900.0)
 
 
 @app.get("/api/fusion/{symbol}")
@@ -638,13 +723,17 @@ async def get_multimodal_fusion(
     symbol: str,
     anchor: str = Query("", description="决策基准时点，如 2026-12-10 或 2026-12-10 15:00；留空默认最新收盘日"),
     lookback_days: int = Query(14, ge=3, le=60, description="场外资讯回看天数"),
+    ctrl_lambda: float = Query(0.35, ge=0.0, le=0.6, description="路径二新闻控制强度 λ（0.0 表示无新闻基线）"),
     refresh: bool = Query(False, description="是否重新实时抓取场外资讯"),
+    use_llm: bool = Query(True, description="是否调用校内大模型执行两阶段语义量化与辩论"),
 ):
     return await compute_fusion_payload(
         symbol=symbol,
         anchor=anchor,
         lookback_days=lookback_days,
+        ctrl_lambda=ctrl_lambda,
         refresh_intel=refresh,
+        use_llm=use_llm,
     )
 
 
@@ -654,10 +743,13 @@ async def download_fusion_report(
     fmt: str = Query("md", alias="format", description="md | json"),
     anchor: str = Query("", description="决策基准时点"),
     lookback_days: int = Query(14, ge=3, le=60),
+    ctrl_lambda: float = Query(0.35, ge=0.0, le=0.6),
 ):
     import json as _json
 
-    payload = await compute_fusion_payload(symbol=symbol, anchor=anchor, lookback_days=lookback_days)
+    payload = await compute_fusion_payload(
+        symbol=symbol, anchor=anchor, lookback_days=lookback_days, ctrl_lambda=ctrl_lambda
+    )
     if payload.get("error"):
         return JSONResponse(payload, status_code=404)
 

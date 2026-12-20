@@ -12,12 +12,13 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 try:
-    from backend import fusion_engine, intel_fetcher, intel_store, market_data
+    from backend import fusion_engine, intel_fetcher, intel_store, market_data, web_jobs
 except ImportError:
     import fusion_engine
     import intel_fetcher
     import intel_store
     import market_data
+    import web_jobs
 
 
 # ==================== SCHEDULER STATE ====================
@@ -589,26 +590,14 @@ async def compute_fusion_payload(
 ) -> Dict[str, Any]:
     import pandas as pd
 
+    if not use_llm:
+        return fusion_engine.AnalysisError("llm_required", "仅支持 DeepSeek 研判，无法关闭模型。", 400).response()
+    try:
+        fusion_engine._get_llm_config()
+    except fusion_engine.AnalysisError as exc:
+        return exc.response()
     intel_store.init_db()
     sym = _normalize_fusion_symbol(symbol)
-    f_cache_key_llm = f"fusion_resp_llm:{sym}:{anchor}:{lookback_days}:{ctrl_lambda:.2f}"
-    f_cache_key_fast = f"fusion_resp_fast:{sym}:{anchor}:{lookback_days}:{ctrl_lambda:.2f}"
-    if not refresh_intel:
-        # Always prefer warm LLM-enhanced cache first, explicitly marking cached=True & new_tokens=0
-        llm_cached = market_data._cache_get(f_cache_key_llm)
-        if llm_cached is not None:
-            out_cached = dict(llm_cached)
-            orig_llm = dict(llm_cached.get("llm_meta") or {})
-            if orig_llm:
-                orig_llm["cached"] = True
-                orig_llm["new_tokens"] = 0
-                out_cached["llm_meta"] = orig_llm
-            return out_cached
-        if not use_llm:
-            fast_cached = market_data._cache_get(f_cache_key_fast)
-            if fast_cached is not None:
-                return fast_cached
-
     stock = _resolve_stock(sym)
     is_cn = sym.startswith(("SH", "SZ", "BJ")) and len(sym) == 8 and sym[2:].isdigit()
     aliases_init = fusion_engine.build_company_aliases(stock["name"], sym)
@@ -671,51 +660,43 @@ async def compute_fusion_payload(
         except Exception:
             pass
 
-    if filtered_items:
-        stored_items = filtered_items
+    try:
+        return await fusion_engine.build_multimodal_fusion(
+            symbol=sym,
+            stock_name=stock_name,
+            sector=sector,
+            kline_df=enriched_df,
+            offmarket_items=filtered_items,
+            fundflow=fundflow,
+            anchor=anchor or None,
+            lookback_days=lookback_days,
+            ctrl_lambda=ctrl_lambda,
+            kline_source=kline_src,
+            kline_adjust="qfq",
+            strict_pre_open=True,
+        )
+    except fusion_engine.AnalysisError as exc:
+        return exc.response()
 
-    payload = fusion_engine.build_multimodal_fusion(
-        symbol=sym,
-        stock_name=stock_name,
-        sector=sector,
-        kline_df=enriched_df,
-        offmarket_items=stored_items,
-        fundflow=fundflow,
-        anchor=anchor or None,
-        lookback_days=lookback_days,
-        ctrl_lambda=ctrl_lambda,
-        kline_source=kline_src,
-        kline_adjust="qfq",
-        strict_pre_open=True,
-    )
-    if payload.get("error"):
-        return payload
+
+@app.post("/api/analysis-jobs/{symbol}")
+async def start_web_analysis(
+    symbol: str, anchor: str = Query("", max_length=40),
+    lookback_days: int = Query(14, ge=3, le=60),
+    ctrl_lambda: float = Query(0.35, ge=0.0, le=0.6),
+    refresh: bool = False, use_llm: bool = True,
+):
     if not use_llm:
-        payload["llm_meta"] = {
-            "enabled": False,
-            "pending": bool(fusion_engine._get_llm_config()),
-            "provider": "BUPT AI Gateway" if fusion_engine._get_llm_config() else "local_evidence_engine",
-            "model": (fusion_engine._get_llm_config() or {}).get("models", ["local_nlp"])[0],
-            "stages": [],
-            "stage_details": [],
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "total_tokens": 0,
-            "new_tokens": 0,
-            "latency_ms": 0,
-            "cached": False,
-        }
-        return market_data._cache_set(f_cache_key_fast, payload, ttl=45.0)
+        return JSONResponse({"error": "研判必须使用 DeepSeek。"}, status_code=400)
+    if os.getenv("VERCEL"):
+        return JSONResponse({"state": "direct"})
+    return web_jobs.start(compute_fusion_payload, _normalize_fusion_symbol(symbol),
+                          anchor, lookback_days, ctrl_lambda, refresh)
 
-    payload = await fusion_engine.enhance_multimodal_with_llm(
-        payload,
-        kline_df=enriched_df,
-        anchor=anchor or None,
-        lookback_days=lookback_days,
-        ctrl_lambda=ctrl_lambda,
-        fundflow=fundflow,
-    )
-    return market_data._cache_set(f_cache_key_llm, payload, ttl=900.0)
+
+@app.get("/api/analysis-jobs/{job_id}")
+async def read_web_analysis(job_id: str):
+    return web_jobs.poll(job_id)
 
 
 @app.get("/api/fusion/{symbol}")
@@ -725,9 +706,9 @@ async def get_multimodal_fusion(
     lookback_days: int = Query(14, ge=3, le=60, description="场外资讯回看天数"),
     ctrl_lambda: float = Query(0.35, ge=0.0, le=0.6, description="路径二新闻控制强度 λ（0.0 表示无新闻基线）"),
     refresh: bool = Query(False, description="是否重新实时抓取场外资讯"),
-    use_llm: bool = Query(True, description="是否调用校内大模型执行两阶段语义量化与辩论"),
+    use_llm: bool = Query(True, description="必须为 true，关闭模型将拒绝研判"),
 ):
-    return await compute_fusion_payload(
+    payload = await compute_fusion_payload(
         symbol=symbol,
         anchor=anchor,
         lookback_days=lookback_days,
@@ -735,6 +716,9 @@ async def get_multimodal_fusion(
         refresh_intel=refresh,
         use_llm=use_llm,
     )
+    if payload.get("error"):
+        return JSONResponse(payload, status_code=payload.get("status_code", 422))
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/fusion/{symbol}/report")
@@ -744,14 +728,15 @@ async def download_fusion_report(
     anchor: str = Query("", description="决策基准时点"),
     lookback_days: int = Query(14, ge=3, le=60),
     ctrl_lambda: float = Query(0.35, ge=0.0, le=0.6),
+    use_llm: bool = Query(True, description="仅支持 DeepSeek 研判"),
 ):
     import json as _json
 
     payload = await compute_fusion_payload(
-        symbol=symbol, anchor=anchor, lookback_days=lookback_days, ctrl_lambda=ctrl_lambda
+        symbol=symbol, anchor=anchor, lookback_days=lookback_days, ctrl_lambda=ctrl_lambda, use_llm=use_llm
     )
     if payload.get("error"):
-        return JSONResponse(payload, status_code=404)
+        return JSONResponse(payload, status_code=payload.get("status_code", 422))
 
     sym = payload["meta"]["symbol"]
     bar_date = payload["on_market"]["anchor_bar_date"]
@@ -762,14 +747,14 @@ async def download_fusion_report(
         return PlainTextResponse(
             content=content,
             media_type="application/json; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="metrics_{sym}_{bar_date}.json"'},
+            headers={"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="metrics_{sym}_{bar_date}.json"'},
         )
 
     md_text = payload["report_markdown"]
     return PlainTextResponse(
         content=md_text,
         media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="analysis_{sym}_{bar_date}.md"'},
+        headers={"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="analysis_{sym}_{bar_date}.md"'},
     )
 
 

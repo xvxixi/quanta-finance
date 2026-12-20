@@ -814,7 +814,7 @@
 
       <!-- 实时量化技术信号摘要条 -->
       <div class="quant-ribbon mono" id="quantRibbon">
-        <span class="q-chip"><span class="ql">均线形态</span><b id="qrMa">--</b></span>
+        <span class="q-chip"><span class="ql">MA5 / MA20</span><b id="qrMa">--</b></span>
         <span class="q-chip"><span class="ql">MACD</span><b id="qrMacd">--</b></span>
         <span class="q-chip"><span class="ql">RSI(6)</span><b id="qrRsi">--</b></span>
         <span class="q-chip"><span class="ql">量比</span><b id="qrVolRatio">--</b></span>
@@ -920,11 +920,13 @@
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="fusionRefreshBtn" class="btn btn-sm">重新研判</button>
-            <button id="fusionExportMdBtn" class="btn btn-sm btn-primary">导出分析报告 (.md)</button>
-            <button id="fusionExportJsonBtn" class="btn btn-sm">导出数据证据 (.json)</button>
+            <button id="fusionExportMdBtn" disabled class="btn btn-sm btn-primary">导出分析报告 (.md)</button>
+            <button id="fusionExportJsonBtn" disabled class="btn btn-sm">导出数据证据 (.json)</button>
           </div>
         </div>
 
+        <div id="fusionNotice" role="status" style="padding:22px 14px;line-height:1.7;">等待 DeepSeek 研判</div>
+        <div id="fusionResults" hidden>
         <div class="metrics-grid" style="margin-bottom:14px;">
           <div class="metric-card">
             <div class="m-label">综合上涨概率 / CSI</div>
@@ -951,7 +953,7 @@
         <div class="echart-card" style="margin-bottom:14px;">
           <div class="panel-title">
             <span>新闻—盘面 2σ 异动时间关联图</span>
-            <span style="font-size:11px;color:var(--text-3);">左：时间对齐真实资讯 → 中：传导机制 → 右：真实盘面 2σ 异动/收盘 · 点击新闻可溯源</span>
+            <span style="font-size:11px;color:var(--text-3);">左：时间对齐真实资讯 → 中：模型情绪分类 → 右：真实盘面 2σ 异动/收盘 · 点击新闻可溯源</span>
           </div>
           <div id="fusionGraphChart" class="echart-box" style="height:360px;"></div>
           <div id="fusionGraphMobile" class="m-graph-flow"></div>
@@ -996,11 +998,7 @@
                   <div id="fsCsiNeedle" class="csi-needle" style="left:50%;"></div>
                 </div>
                 <div class="csi-gauge-labels">
-                  <span>极弱<span class="csi-num"> 0–25</span></span>
-                  <span>偏空<span class="csi-num"> 25–45</span></span>
-                  <span>中性</span>
-                  <span>偏多<span class="csi-num"> 55–75</span></span>
-                  <span>强多<span class="csi-num"> 75–100</span></span>
+                  <span>0–25</span><span>25–45</span><span>45–55</span><span>55–75</span><span>75–100</span>
                 </div>
               </div>
               <div class="formula-grid" id="fusionFormulaGrid" style="grid-template-columns:1fr;">
@@ -1066,6 +1064,7 @@
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       </div>
 
@@ -1264,7 +1263,7 @@
 
     const reqSeq = { quote: 0, fusion: 0, fundflow: 0, compare: 0, intel: 0 };
     let fusionDebounceTimer = null;
-    let llmUpgradeTimer = null;
+    let fusionPending = false;
 
     const charts = {
       main: null,
@@ -1372,11 +1371,11 @@
         const qVal = isAShare ? state.symbol.slice(2) : (state.quote?.name || state.symbol);
         if (state.intelLoadedQuery !== qVal) loadIntel(qVal, false);
       }
-      if (tabName === "fusion") {
+      if (tabName === "fusion" && !fusionPending) {
         if (!state.fusion || state.fusion.meta?.symbol !== state.symbol) {
           loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, false);
         } else {
-          setTimeout(() => { renderFusion(state.fusion); charts.fusionGraph?.resize(); charts.fusionFan?.resize(); }, 30);
+          setTimeout(() => { if (!state.fusion) return; renderFusion(state.fusion); charts.fusionGraph?.resize(); charts.fusionFan?.resize(); }, 30);
         }
       }
     }
@@ -1384,6 +1383,7 @@
     // ==================== 1. 真实行情与 ECharts 主图 ====================
 
     async function loadQuote(symbol = state.symbol, period = state.period, syncAux = true) {
+      if (symbol !== state.symbol) syncAux = true;
       state.symbol = symbol;
       state.period = period;
       const mySeq = ++reqSeq.quote;
@@ -1410,7 +1410,6 @@
         state.fusionAnchor = "";
         state.fundflow = null;
         state.compare = null;
-        resetFusionUI(symbol, displayName);
         resetFundflowUI(symbol, displayName);
 
         const isAShare = /^(SH|SZ|BJ)\d{6}$/i.test(symbol);
@@ -1418,10 +1417,7 @@
         state.intelQuery = qVal;
         $("intelQueryInput").value = qVal;
 
-        clearTimeout(fusionDebounceTimer);
-        fusionDebounceTimer = setTimeout(() => {
-          if (state.symbol === symbol) loadFusion(symbol, "", state.fusionLookback, false);
-        }, 80);
+        loadFusion(symbol, "", state.fusionLookback, false);
 
         if (state.activeTab === "fundflow") loadFundflow(symbol);
         if (state.activeTab === "compare") loadCompare(symbol, state.comparePeriod);
@@ -1431,10 +1427,11 @@
       try {
         const data = await apiGet(`/api/quote/${encodeURIComponent(symbol)}?period=${period}`);
         if (mySeq !== reqSeq.quote) return; // 已被更新的点击覆盖，丢弃旧响应
-        state.quoteCache[cacheKey] = data;
+        if (!data || data.error || !Array.isArray(data.peers)) throw new Error("行情资料不完整");
         state.quote = data;
         renderQuote(data);
         renderMainEChart();
+        state.quoteCache[cacheKey] = data;
         highlightActiveRow();
       } catch (err) {
         if (mySeq !== reqSeq.quote) return;
@@ -1470,9 +1467,9 @@
 
       // 量化技术摘要条
       const qs = q.quant_summary || {};
-      $("qrMa").textContent = qs.ma_trend || "--";
-      $("qrMacd").textContent = qs.macd_signal || "--";
-      $("qrRsi").textContent = qs.rsi_signal || "--";
+      $("qrMa").textContent = [(qs.ma5 ?? "--"), (qs.ma20 ?? "--")].join(" / ");
+      $("qrMacd").textContent = qs.macd ?? "--";
+      $("qrRsi").textContent = qs.rsi6 ?? "--";
       $("qrVolRatio").textContent = (q.volume_ratio ?? qs.vol_ratio) != null ? Number(q.volume_ratio ?? qs.vol_ratio).toFixed(2) : "--";
       $("qrVol").textContent = qs.ann_volatility || "--";
       $("qrDD").textContent = qs.max_drawdown || "--";
@@ -2120,6 +2117,9 @@
     // ==================== 3.5 多模态时间对齐与融合研判 ====================
 
     function resetFusionUI(symbol, name = "") {
+      $("fusionResults").hidden = true;
+      $("fusionNotice").hidden = false;
+      $("fusionExportMdBtn").disabled = $("fusionExportJsonBtn").disabled = true;
       const label = name && name !== symbol ? `${name} (${symbol})` : symbol;
       $("fusionLeakBadge").textContent = `正在为 ${label} 对齐真实行情与场外资讯...`;
       const llmBadge = $("fusionLlmBadge");
@@ -2166,75 +2166,112 @@
       $("fsEvidenceBody").innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-3);padding:20px;">正在加载 ${escHtml(label)} 时间对齐的场外证据...</td></tr>`;
     }
 
-    async function loadFusion(symbol = state.symbol, anchor = state.fusionAnchor, lookback = state.fusionLookback, refresh = false, ctrlLambda = state.fusionLambda) {
+    async function requestAnalysis(path, method, timeoutMs = 15000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(API_BASE + path, {method, cache: "no-store", signal: controller.signal});
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body || body.error) throw new Error(body?.error || `研判接口异常（HTTP ${res.status}）`);
+        return body;
+      } catch (err) {
+        if (controller.signal.aborted) throw new Error("连接超时，服务器可能仍在处理。请检查 SSH 连接。");
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function checkFusion(data, symbol) {
+      const meta = data?.llm_meta;
+      const events = data?.off_market?.events;
+      if (data?.meta?.symbol !== symbol || !meta?.enabled || !meta.stages?.includes("news_quantization") ||
+          !meta.stages?.includes("two_round_debate") || !events?.length ||
+          events.some(e => e.scored_by !== "llm:" + meta.model) ||
+          data.debate?.engine_mode !== "deepseek_only" || !data.report_markdown) {
+        throw new Error("未收到完整的 DeepSeek 评分和研判结果。");
+      }
+    }
+
+    async function watchAnalysis(symbol, params, current) {
+      const path = "/api/analysis-jobs/";
+      const target = encodeURIComponent(symbol) + "?" + params;
+      const started = Date.now();
+      let job = await requestAnalysis(path + target, "POST");
+      if (!current()) return;
+      if (job.state === "direct") return requestAnalysis("/api/fusion/" + target, "GET", 500000);
+      const prior = job.preview;
+      if (prior) {
+        checkFusion(prior, symbol);
+        $("fusionResults").hidden = false;
+        renderFusion(prior);
+        $("heroFusionCsi").textContent = "上次结果 · 更新中";
+        $("spotQuad").textContent = "上次研判 · " + $("spotQuad").textContent;
+      }
+      while (job.state === "running" && current()) {
+        if (Date.now() - started > 510000) throw new Error("等待时间过长，已停止查询进度。");
+        const note = prior ? `上次结果生成于 ${prior.meta.generated_at}，基准日 ${prior.on_market.anchor_bar_date}。正在更新 · ` : "";
+        const progress = `${job.phase} · 已用 ${job.seconds} 秒`;
+        $("fusionNotice").textContent = note + progress;
+        $("spotMeta").textContent = note + progress;
+        if (!prior) {
+          $("heroFusionCsi").textContent = `研判中 · ${job.seconds} 秒`;
+          $("spotQuad").textContent = job.phase;
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (!current()) return;
+        job = await requestAnalysis(path + encodeURIComponent(job.id), "GET");
+      }
+      return job.result;
+    }
+
+    function loadFusion(symbol = state.symbol, anchor = state.fusionAnchor, lookback = state.fusionLookback, refresh = false, ctrlLambda = state.fusionLambda) {
       state.fusionAnchor = anchor || "";
       state.fusionLookback = lookback || 14;
       state.fusionLambda = typeof ctrlLambda === "number" ? ctrlLambda : 0.35;
       const mySeq = ++reqSeq.fusion;
       const quickName = state.marketBySym[symbol]?.name || state.quote?.name || symbol;
-      if (!state.fusion || state.fusion.meta?.symbol !== symbol) {
-        resetFusionUI(symbol, quickName);
-      } else {
-        $("fusionLeakBadge").textContent = `正在更新 ${quickName} 多模态研判...`;
-        $("heroFusionCsi").textContent = "计算中...";
-      }
+      state.fusion = null;
+      if (!anchor) $("fusionAnchorSelect").innerHTML = '<option value="">最新收盘</option>';
+      fusionPending = true;
+      resetFusionUI(symbol, quickName);
       $("fusionRefreshBtn").disabled = true;
-
-      try {
-        // Phase 1: Fast 100% real-data alignment, Path-1 CSI & Path-2 curves (~1s; returns cached LLM immediately if warm)
-        const baseParams = {
-          lookback_days: String(state.fusionLookback),
-          ctrl_lambda: String(state.fusionLambda.toFixed(2)),
-          refresh: String(!!refresh),
-          use_llm: "false",
-        };
-        if (state.fusionAnchor) baseParams.anchor = state.fusionAnchor;
-        const data = await apiGet(`/api/fusion/${encodeURIComponent(symbol)}?${new URLSearchParams(baseParams).toString()}`);
-        if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
-        if (data.error) {
-          $("fusionLeakBadge").textContent = data.error;
-          $("spotQuad").textContent = data.error;
-          return;
-        }
-        state.fusion = data;
-        renderFusion(data);
-
-        // Phase 2: Seamless background upgrade via BUPT AI Gateway (deepseek-v4.1-flash) after 650ms dwell
-        const llmMeta = data.llm_meta || {};
-        clearTimeout(llmUpgradeTimer);
-        if (!llmMeta.enabled && llmMeta.pending) {
-          const llmBadge = $("fusionLlmBadge");
-          if (llmBadge) {
-            llmBadge.style.display = "inline-flex";
-            llmBadge.textContent = `✦ ${llmMeta.model || "deepseek-v4.1-flash"} 深度推演中...`;
+      $("fusionNotice").textContent = "正在对齐行情与资讯，等待 DeepSeek 逐条评分和综合研判。";
+      const params = new URLSearchParams({
+        lookback_days: String(state.fusionLookback),
+        ctrl_lambda: state.fusionLambda.toFixed(2),
+        refresh: String(!!refresh),
+        use_llm: "true",
+      });
+      if (state.fusionAnchor) params.set("anchor", state.fusionAnchor);
+      clearTimeout(fusionDebounceTimer);
+      fusionDebounceTimer = setTimeout(async () => {
+        try {
+          const current = () => mySeq === reqSeq.fusion && state.symbol === symbol;
+          const data = await watchAnalysis(symbol, params, current);
+          if (!current()) return;
+          checkFusion(data, symbol);
+          state.fusion = data;
+          $("fusionNotice").hidden = true;
+          $("fusionResults").hidden = false;
+          renderFusion(data);
+          $("fusionExportMdBtn").disabled = $("fusionExportJsonBtn").disabled = false;
+        } catch (err) {
+          if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
+          state.fusion = null;
+          resetFusionUI(symbol, quickName);
+          $("fusionLeakBadge").textContent = "未生成报告";
+          $("heroFusionCsi").textContent = "暂无研判";
+          $("spotQuad").textContent = "DeepSeek 研判未完成";
+          $("spotMeta").textContent = err.message;
+          $("fusionNotice").textContent = `${err.message} 请检查后点击「重新研判」。`;
+        } finally {
+          if (mySeq === reqSeq.fusion) {
+            fusionPending = false;
+            $("fusionRefreshBtn").disabled = false;
           }
-          llmUpgradeTimer = setTimeout(async () => {
-            if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
-            const llmParams = {
-              lookback_days: String(state.fusionLookback),
-              ctrl_lambda: String(state.fusionLambda.toFixed(2)),
-              refresh: "false",
-              use_llm: "true",
-            };
-            if (state.fusionAnchor) llmParams.anchor = state.fusionAnchor;
-            try {
-              const llmData = await apiGet(`/api/fusion/${encodeURIComponent(symbol)}?${new URLSearchParams(llmParams).toString()}`);
-              if (mySeq !== reqSeq.fusion || state.symbol !== symbol) return;
-              if (!llmData.error) {
-                state.fusion = llmData;
-                renderFusion(llmData);
-              }
-            } catch {
-              if (mySeq === reqSeq.fusion && llmBadge) llmBadge.style.display = "none";
-            }
-          }, 650);
         }
-      } catch (err) {
-        if (mySeq !== reqSeq.fusion) return;
-        $("fusionLeakBadge").textContent = "研判暂未就绪，请稍后重试";
-      } finally {
-        if (mySeq === reqSeq.fusion) $("fusionRefreshBtn").disabled = false;
-      }
+      }, 300);
     }
 
     function renderFusion(data) {
@@ -2265,10 +2302,10 @@
         if (llmMeta.enabled && llmMeta.model) {
           llmBadge.style.display = "inline-flex";
           llmBadge.textContent = `✦ AI 研判 · ${llmMeta.model}`;
-          const newTok = Number(llmMeta.new_tokens ?? (llmMeta.cached ? 0 : llmMeta.total_tokens) ?? 0);
-          const tokTip = (!llmMeta.cached && newTok > 0)
-            ? `本次新增调用消耗 ${newTok} tokens`
-            : "已复用缓存（本次新增 0 tokens）";
+          const tokTip = llmMeta.new_tokens == null ? "网关未完整返回用量" : `本次 ${llmMeta.new_tokens} tokens`;
+          llmBadge.textContent += llmMeta.cached
+            ? ` · 复用 ${data.meta.generated_at} · 本次 0 tokens`
+            : ` · ${tokTip} · ${data.meta.generated_at}`;
           llmBadge.title = `${llmMeta.provider || "BUPT AI Gateway"} · ${tokTip}`;
         } else {
           llmBadge.style.display = "none";
@@ -2282,12 +2319,13 @@
       $("fsQuadrant").textContent = `${csi.csi_grade} · ${csi.quadrant_code} ${csi.quadrant_label}`;
 
       $("fusionTabCsi").textContent = `CSI ${csi.csi.toFixed(1)}`;
-      $("heroFusionCsi").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}`;
+      $("heroFusionCsi").textContent = `${llmMeta.cached ? "已存 · " : ""}CSI ${csi.csi.toFixed(1)} · 模型${csi.csi_grade}`;
       $("heroFusionCsi").className = `hero-csi-pill mono ${csiTone}`;
-      $("spotCsi").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}`;
+      $("spotCsi").textContent = `CSI ${csi.csi.toFixed(1)} · 模型${csi.csi_grade}`;
       $("spotCsi").className = `fs-spot-csi mono ${csiTone}`;
       $("spotQuad").textContent = `${csi.quadrant_label}（综合上涨概率 ${csi.p_fusion_pct.toFixed(1)}%）`;
-      const spotLlm = llmMeta.enabled && llmMeta.model ? ` · ✦ ${llmMeta.model}` : "";
+      const spotLlm = llmMeta.enabled && llmMeta.model ? ` · ✦ ${llmMeta.model}` +
+        (llmMeta.cached ? ` · 复用 ${data.meta.generated_at}` : "") : "";
       $("spotMeta").textContent = `✓ 对齐 ${align.aligned_count} 条真实资讯 · vol_gate ${csi.vol_gate.toFixed(2)} · 10日区间 ${on.price_quantiles.q05}–${on.price_quantiles.q95}${spotLlm}`;
 
       const sCls = off.s_ext > 0.05 ? "up" : (off.s_ext < -0.05 ? "down" : "");
@@ -2307,7 +2345,7 @@
 
       // 5-Tier CSI Gauge & Formula breakdown
       $("fsCsiNeedle").style.left = `${Math.max(1, Math.min(99, csi.csi))}%`;
-      $("fsGaugeReadout").textContent = `CSI ${csi.csi.toFixed(1)} · ${csi.csi_grade}（上涨概率 ${csi.p_fusion_pct.toFixed(1)}%）`;
+      $("fsGaugeReadout").textContent = `CSI ${csi.csi.toFixed(1)} · 模型${csi.csi_grade}（上涨概率 ${csi.p_fusion_pct.toFixed(1)}%）`;
       $("fsGaugeReadout").className = `mono ${csiTone}`;
       $("fsAlignmentSummary").textContent = `${data.meta.stock_name} (${data.meta.symbol}) · 窗口 ${align.window_start.slice(0, 10)} ~ ${align.anchor_time.slice(0, 16)} · 基准收盘 ${on.anchor_close}`;
       $("fsExprIn").textContent = csi.formula_steps.z_in_expr;
@@ -2370,9 +2408,9 @@
             <div class="m-flow-stage-label"><span>① 时间对齐真实资讯</span></div>
             ${newsHtml}
           </div>
-          ${mechHtml ? `<div class="m-flow-arrow">↓ 情绪方向传导</div>
+          ${mechHtml ? `<div class="m-flow-arrow">↓ DeepSeek 评分</div>
           <div class="m-flow-stage">
-            <div class="m-flow-stage-label"><span>② 传导机制</span></div>
+            <div class="m-flow-stage-label"><span>② 模型情绪分类</span></div>
             <div class="m-flow-mech-grid">${mechHtml}</div>
           </div>` : ""}
           <div class="m-flow-arrow">↓ 新闻发布 ≤ 盘面交易日</div>
@@ -2526,7 +2564,7 @@
           <span class="dir-pill ${dmCls}">Δμ ${cd.delta_mu_ret_pct >= 0 ? "+" : ""}${cd.delta_mu_ret_pct.toFixed(2)}%</span>
           <span class="dir-pill neut">Δq50 ${cd.delta_q50_price >= 0 ? "+" : ""}${cd.delta_q50_price.toFixed(2)}元</span>
         `;
-        $("fsFanNote").textContent = `${ctrl.note} 当前 λ=${ctrl.ctrl_lambda.toFixed(2)}（半衰期 ${ctrl.tau_half_bars} 日），拉至 0.00 可验证与无新闻基线零误差回退。`;
+        $("fsFanNote").textContent = `${ctrl.note} 当前 λ=${ctrl.ctrl_lambda.toFixed(2)}（半衰期 ${ctrl.tau_half_bars} 日），拉至 0.00 可验证与无新闻基线零误差一致性。`;
       } else {
         $("fsFanNote").textContent = `基于 ${on.history_bars_used} 根历史日线（截至 ${on.anchor_bar_date}），展示未来 ${on.horizon_days} 个交易日 q05–q95 分位带与中位路径。`;
       }
@@ -3048,13 +3086,16 @@
       loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, false, Number(e.target.value));
     });
     function triggerFusionDownload(fmt) {
-      const qs = new URLSearchParams({
-        format: fmt,
-        lookback_days: String(state.fusionLookback),
-        ctrl_lambda: String(state.fusionLambda.toFixed(2)),
-      });
-      if (state.fusionAnchor) qs.set("anchor", state.fusionAnchor);
-      window.open(`${API_BASE}/api/fusion/${encodeURIComponent(state.symbol)}/report?${qs.toString()}`, "_blank");
+      if (fusionPending || !state.fusion || state.fusion.meta.symbol !== state.symbol) return;
+      const {report_markdown, ...metrics} = state.fusion;
+      const json = fmt === "json";
+      const blob = new Blob([json ? JSON.stringify(metrics, null, 2) : report_markdown],
+        {type: json ? "application/json" : "text/markdown;charset=utf-8"});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${json ? "metrics" : "analysis"}_${metrics.meta.symbol}_${metrics.on_market.anchor_bar_date}.${fmt}`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
     $("fusionExportMdBtn").addEventListener("click", () => triggerFusionDownload("md"));
     $("fusionExportJsonBtn").addEventListener("click", () => triggerFusionDownload("json"));
@@ -3120,7 +3161,7 @@
       loadQuote(state.symbol, state.period, false);
       if (state.activeTab === "fundflow") loadFundflow(state.symbol);
       if (state.activeTab === "compare") loadCompare(state.symbol, state.comparePeriod);
-      if (state.activeTab === "fusion") loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, true);
+      if (state.activeTab === "fusion" && !fusionPending) loadFusion(state.symbol, state.fusionAnchor, state.fusionLookback, false);
     });
 
     function redrawAllCharts() {

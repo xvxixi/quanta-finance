@@ -906,41 +906,8 @@ def compute_quant_indicators(
             }
         )
 
-    # Quantitative technical summary signals for latest bar
+    # Quotes expose numeric observations only. Interpretation belongs to DeepSeek.
     last = series[-1] if series else {}
-    prev = series[-2] if len(series) >= 2 else last
-    ma_trend = "均线粘合"
-    if last.get("ma5") and last.get("ma10") and last.get("ma20"):
-        if last["ma5"] > last["ma10"] > last["ma20"]:
-            ma_trend = "多头排列"
-        elif last["ma5"] < last["ma10"] < last["ma20"]:
-            ma_trend = "空头排列"
-        elif last["close"] >= last["ma20"]:
-            ma_trend = "站稳20日线"
-        else:
-            ma_trend = "20日线下方"
-
-    macd_sig = "中性震荡"
-    if last.get("dif") is not None and last.get("dea") is not None:
-        if prev.get("dif") is not None and prev.get("dea") is not None:
-            if prev["dif"] <= prev["dea"] and last["dif"] > last["dea"]:
-                macd_sig = "MACD 金叉"
-            elif prev["dif"] >= prev["dea"] and last["dif"] < last["dea"]:
-                macd_sig = "MACD 死叉"
-            elif last["macd"] is not None and last["macd"] > 0:
-                macd_sig = "红柱多头区间"
-            else:
-                macd_sig = "绿柱空头区间"
-
-    rsi6 = last.get("rsi6")
-    rsi_sig = "中性"
-    if rsi6 is not None:
-        if rsi6 >= 75:
-            rsi_sig = f"超买 ({rsi6:.1f})"
-        elif rsi6 <= 25:
-            rsi_sig = f"超卖 ({rsi6:.1f})"
-        else:
-            rsi_sig = f"常规 ({rsi6:.1f})"
 
     # Risk stats on full available history (up to 250 bars)
     ret = close.pct_change().dropna()
@@ -953,9 +920,8 @@ def compute_quant_indicators(
     week52_low = round(float(d["low"].tail(250).min()), 2)
 
     quant_summary = {
-        "ma_trend": ma_trend,
-        "macd_signal": macd_sig,
-        "rsi_signal": rsi_sig,
+        "ma5": last.get("ma5"),
+        "ma20": last.get("ma20"),
         "rsi6": last.get("rsi6"),
         "rsi12": last.get("rsi12"),
         "dif": last.get("dif"),

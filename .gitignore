@@ -6,3 +6,6 @@ __pycache__/
 .env
 .env.local
 quanta-finance/.env
+quanta-finance/data/
+quanta-finance/outputs/
+*.log
